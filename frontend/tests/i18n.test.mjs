@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getInitialLanguage, saveLanguage, translations } from '../src/i18n.ts'
 
+test('stat abbreviations are the same in both languages', () => {
+  for (const language of ['en', 'es']) {
+    const text = translations[language]
+    assert.deepEqual([text.monsterHp, text.monsterAttack, text.monsterSpeed, text.monsterAim], ['HP', 'ATK', 'SPD', 'AIM'])
+  }
+})
+
 // Fake only the browser objects these helpers use; no DOM or real storage is needed.
 function installBrowser(context, { savedLanguage = null, languages = ['en'], language = 'en' } = {}) {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')

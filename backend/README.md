@@ -1,6 +1,6 @@
 # Monster Girl Fusion — Backend
 
-A minimal standalone HTTP backend. Features 001 and 002 are complete: HTTP foundation, SQLite connection/schema/migrations, owned startup/closure, isolated regression tests, clean installation and compiled runtime-only verification. Account creation, authentication, the session adapter, catalog loading, and gameplay endpoints remain unimplemented.
+A standalone HTTP backend. Features 001 and 002 are complete; feature 004 includes persistent sessions, five protected authentication endpoints, official Google verification, atomic account/progress creation and a minimal frontend. The user reports a successful real-Google manual flow. Batch 4 clean-install and controlled proxy integration checks are complete within the limits in its plan; batch 3 UI review remains open. Catalog loading and gameplay remain pending.
 
 ## Requirements
 
@@ -8,7 +8,49 @@ A minimal standalone HTTP backend. Features 001 and 002 are complete: HTTP found
 - npm `>=12.2.2 <13`; verified with the recorded `12.2.2`. Commands below use a pinned invocation without changing global npm.
 - Install dependencies on the machine/platform where they will be used. Do not copy Windows `node_modules` to Linux.
 
-Direct versions are pinned in `package.json` and transitive versions in `package-lock.json`. Runtime dependencies are Express `5.3.0` and `better-sqlite3` `13.1.1`. Development dependencies are TypeScript `7.0.2`, `@types/express` `5.0.6`, `@types/node` `24.19.2`, and `@types/better-sqlite3` `9.6.0`. The driver includes native platform binaries. Its packaged Windows x64 binary loads without compilation; Linux ARM64 execution remains unverified. The approved script policy below prevents automatic native compilation fallback.
+Direct versions are pinned in `package.json` and transitive versions in `package-lock.json`. Runtime dependencies are Express `5.3.0`, `better-sqlite3` `13.1.1`, and approved auth additions `express-session` `1.19.0`/`google-auth-library` `11.3.4`. Development dependencies are TypeScript `7.0.2`, `@types/express` `5.0.6`, `@types/node` `24.19.2`, `@types/better-sqlite3` `9.6.0` and `@types/express-session` `1.19.0`. The driver includes native platform binaries. Its packaged Windows x64 binary loads without compilation; Linux ARM64 execution remains unverified. The approved script policy below prevents automatic native compilation fallback.
+
+### Authentication backend — batches 1–2 complete
+
+`src/auth.ts` defines session types/deadlines/cookie policy and small security helpers. **Real startServer requires GOOGLE_CLIENT_ID, SESSION_SECRET and APP_ORIGIN**. PORT is checked first, then auth settings, before SQLite is opened. No .env is read on module import; development optionally loads it through Node, compiled startup does not. Do not copy fake test secrets into real configuration. See .env.example: its blank SESSION_SECRET deliberately requires a private generated value, and its Google ID placeholder must be replaced with your web client ID.
+
+`src/session-store.ts` provides SQLiteSessionStore using only the caller's existing connection and migrated sessions table. Construction removes expired rows; get rejects expired/corrupt state, set saves a validated absolute deadline, destroy is idempotent, and touch never refreshes expiry or rewrites identity. Expired rows are cleaned on writes/access; no timer exists. The adapter never creates tables, initializes accounts, opens/closes connections or owns the server.
+
+Feature 005 batch 1 adds `GET /api/player/summary`: a read-only authenticated summary shaped as `{ "resources": { "crystals": 0, "mushrooms": 0, "souls": 0 }, "monsterCount": 0 }` (values shown only as examples). `src/session-middleware.ts` shares the existing session configuration and Store between auth and player routes; the reusable account guard takes identity only from a live complete session and checks the account/progress. Anonymous, pending, expired or deleted accounts receive 401 `AUTHENTICATION_REQUIRED`; storage or missing-progress failures remain safe 500. Responses are no-store; reads do not renew session expiry or change balances. No user ID is accepted as authorization input, no schema migration was needed, and the frontend is not connected yet. Six disposable SQLite/HTTP tests cover per-account isolation, refresh, errors, logout and simulated HTTPS; full backend suite 334 passed/two Windows POSIX skips. Deployed HTTPS and Linux ARM64 remain unverified.
+
+`src/routes/auth.ts` builds the router/session middleware after migrations. It applies no-store responses, rejects insecure production auth requests and uses host-only mgf.sid cookies (path /api, HttpOnly, SameSite=Lax, Secure in production), resave:false/saveUninitialized:false/rolling:false. Restored session cookies retain their absolute deadline. `setSessionDeadline()` also replaces that session instance's idle `touch()` with a no-op returning the instance, so time spent in a handler cannot slide the emitted cookie expiry; the method is omitted from JSON and reapplied on restoration or explicit deadline initialization. A deadline passing between Store read and middleware destroys the expired session without regenerating/saving an empty replacement. Controllers tolerate absence and explicitly create a security context only for CSRF bootstrap or an identity transition. An anonymous session inspection does not allocate a cookie or row.
+
+Authenticated sessions expire after seven days absolutely; pending identities and anonymous CSRF contexts expire after fifteen minutes. Reads do not extend these deadlines. Sessions and player records share the configured persistent SQLite database, so backups must protect both; changing SESSION_SECRET invalidates existing signed cookies. The current design is for one backend using local SQLite, not unreviewed multi-replica sharing.
+
+`src/controllers/auth.ts` owns HTTP/session handling; `src/services/auth.ts` owns Google verification, username rules and SQL. Google verification uses the official library with explicit audience and only the two Google issuers, requires a bounded nonblank sub, valid bounded email, email_verified=true and unexpired numeric exp. The shared verifier retains the library certificate cache. Transport timeout is 5000 ms with retryConfig.retry=0 (the library's certificate call otherwise enables retries); transport rejection maps to a fixed safe 503, token/claim rejection to 401. No Google token/profile/error dump is logged or returned. Tests use local RSA signatures plus controlled certificate responses/fetches. The actual client/transport pipeline is checked for cache reuse, safe failure and a five-second AbortSignal without retry, not real Google account/network availability.
+
+First verified access persists only pending sub/email, not a users row. Username completion uses an IMMEDIATE transaction, rechecks sub, validates trimmed 3–20 ASCII letters/numbers/underscores with at least one alphanumeric, then inserts users/progress together. DB NOCASE uniqueness settles name collisions. Resources and three upgrade levels start at 0, highest_expedition_difficulty at 1, starters_granted_at at NULL; no inventory or starter grant. Existing accounts are never renamed/reset, and missing progress is an integrity error, not silently repaired. Identity transitions regenerate SID/CSRF and await save. Failed replacement destroys the new request context and clears its cookie to prevent response-time retry; a committed account survives a later session failure and reverified login recovers it. Session inspection re-reads users/progress, invalidates missing accounts, and promotes a pending identity completed elsewhere. Google sign-in rechecks the stored original SID after asynchronous verification before promotion.
+
+#### Auth HTTP contract
+
+All paths below use `/api/auth`, no-store responses and the existing `{ error: { code, message } }` envelope. Session views are `{ status: 'anonymous' }`, `{ status: 'pending_username' }` or `{ status: 'authenticated', user: { id, username } }`; never email, resources or provider tokens. Mutations require exact APP_ORIGIN plus X-CSRF-Token from the stored live session. GET csrf permits normal same-origin requests without Origin but rejects conflicting Origin/cross-site or same-site fetch metadata. No permissive CORS is enabled.
+
+| Method/path | Input | Success |
+| --- | --- | --- |
+| GET `/session` | Cookie only | 200 session view; no allocation for an anonymous read. |
+| GET `/csrf` | Cookie; same-origin metadata when present | 200 `{ csrfToken }`; saves a new fifteen-minute context only when needed, no renewal on reads. |
+| POST `/google` | JSON `{ credential }` | 200 pending or authenticated view after Google verification and saved SID/CSRF renewal. |
+| POST `/username` | JSON `{ username }` | 200 authenticated view after atomic creation/recovery and saved renewal; signed-in same-name/case-insensitive repeats preserve stored spelling, different names are rejected. |
+| POST `/logout` | No payload required | 204 after destroying the server session and clearing matching cookie attributes. Does not sign out of Google globally. |
+
+Google/username bodies must be single-field JSON objects, maximum 16 KiB. Safe failures: 400 INVALID_INPUT/INVALID_JSON/INVALID_USERNAME; 401 SESSION_EXPIRED/INVALID_GOOGLE_TOKEN/PENDING_IDENTITY_REQUIRED; 403 ORIGIN_REJECTED/INVALID_CSRF_TOKEN (or HTTPS_REQUIRED); 409 ALREADY_AUTHENTICATED/USERNAME_TAKEN/USERNAME_PERMANENT; 413 BODY_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 503 GOOGLE_UNAVAILABLE. Unexpected persistence/integrity failures remain generic 500 INTERNAL_ERROR. A network/storage failure is not an anonymous-success response. These are implemented contracts, not proof that every failure scenario has been tested yet.
+
+`createApp()` remains usable without auth for HTTP-only tests; real startup supplies the router and explicit proxy allowlist. Health is registered before sessions and stays public, even in production, with no SQL/session access per request. Trust defaults to disabled. Only explicitly configured proxies may supply trusted HTTPS information; production /api/auth rejects plain HTTP/untrusted forwarded headers. This is code-level verification, not a deployed Caddy/HTTPS setup. Store initialization/bind failures close the single owned SQLite connection; normal shutdown still drains HTTP before closing it once.
+
+Task-1 verification: types/build and full suite **238 passed / two Windows POSIX skips / zero failures** (240 total), using disposable databases only. New tests cover settings/trust/CSRF/cookie-deadline helpers and Store persistence/expiry/errors/ownership/callback behavior; not HTTP auth integration. Audit reports zero vulnerabilities at check time. Installation preserved all previously locked versions and the SQLite deny policy; no new script exception/native compilation. npm warns that transitive node-domexception 1.0.0 (from the Google dependency tree) is deprecated; no replacement/override was introduced. New clean/runtime-only packaging and Linux ARM64 checks remain later feature-004 work; earlier foundation results below are historical evidence, not proof of this unfinished auth feature.
+
+Task-2 verification: typecheck/build and full suite **246 passed / two POSIX skips / zero failures** (248 total). Eight new cases cover required-setting rejection before DB/HTTP, Store-construction cleanup, health/anonymous-prefix bypass/no allocation, real middleware persistence/nonrolling reads through test-only probe routes, and production HTTPS rejection/explicit-trust secure cookies. Existing source/compiled startup/restart/DB failures/draining/forced-close tests still pass after explicit fake-auth env isolation. All test DB/cache fixtures were removed and inherited player storage was unused. No production probe endpoint or real .env change. Task 3 was still pending at that checkpoint; results below complete it.
+
+Task-3 verification (2026-11-16, Windows x64/Node 24.19.0/npm 12.2.2): typecheck/build and full suite **264 passed / two POSIX skips / zero failures** (266 total). Eighteen additional cases cover all three session states across HTTP-listener/SQLite close/reopen, nonrenewing reads/changes and exact expiry, invalid/unsigned/missing cookies, corrupt state/deadline mismatch and safe storage errors, untrusted peers despite a configured proxy range, expiry races, slow new/restored/regenerated cookies, a pending session save during shutdown, transactional cleanup rollback and expired-row deletion failure. Test-only probes do not verify Google or authorize a real account. The tests exposed and fixed empty-session regeneration at the expiry boundary and response-time idle-cookie extension. A failed save may reissue the unchanged existing SID cookie through express-session; HTTP remains a generic no-store 500 and SQLite identity/deadline stay unchanged, not a successful login. All owned DB/cache fixtures were cleaned and inherited player storage was unused. Batch 1 is complete, not the full authentication feature. Real Google, deployed HTTPS/proxy, POSIX signal delivery, Linux ARM64 and new clean/runtime-only installations remain outside this verification.
+
+Batch-2 task-1 checkpoint (2026-11-16): typecheck/build/full suite **272 passed / two POSIX skips / zero failures** (274 total). Eight focused endpoint tests covered the initial guarded flow, values/no grants, SID/CSRF renewal/logout, preservation/permanence, rollback and basic recovery. Tasks 2–3 were still pending at that checkpoint; the following results complete them.
+
+Batch-2 completion (2026-11-16, Windows x64/Node 24.19.0/npm 12.2.2): **328 passed / two POSIX skips / zero failures** (330 total), typecheck/build passed before compiled tests. Added 56 cases (64 endpoint tests total) covering invalid signature/audience/issuer/time/sub/email/verification claims; controlled actual transport HTTP failure/cache reuse/five-second abort/no retry; all mutation Origin/CSRF guards and stale-cookie/token replay; bootstrap metadata; malformed/scalar/extra/type/empty/16KiB-byte/UTF-8/charset bodies; username boundaries/NOCASE/permanence and concurrent same-sub HTTP confirmations; pending/account listener/DB and real source/compiled process restarts; exact expiry/deleted-account/missing-progress rejection; pending-save failure, failed logout with explicit retry and invalidation while Google is held; minimal/no-store/safe responses/logs and matching production Secure-cookie issuance/clearing behind an explicitly trusted proxy simulation. Existing transaction rollback, committed-account save recovery, startup failure and draining/forced-close regression tests remain passing. No production code changes were required for tasks 2–3. All owned DB/cache roots cleaned; inherited player path unused. Real .env and user annotations/formatting untouched. No new dependencies/migrations/frontend/infra work. Real Google account/popup/network, deployed TLS/proxy, Linux ARM64 and new clean/runtime-only packaging remain unverified; real POSIX signals are skipped on Windows. Concurrent confirmations exercise the current single backend, not a multi-replica deployment.
 
 ## Install and develop
 
@@ -46,9 +88,21 @@ The example contains:
 
 ```dotenv
 PORT=3000
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+APP_ORIGIN=http://localhost:5173
+SESSION_SECRET=
 ```
 
-`.env` is ignored by Git; `.env.example` is safe to share. No Google credentials or session secrets are needed for this feature. Never commit real secrets.
+`.env` is ignored by Git; `.env.example` is safe to share. Replace the client-ID placeholder and generate a stable private SESSION_SECRET locally before startup (see the example's command). No Google client secret/service account is needed. Never commit real secrets.
+
+#### Local Google setup
+
+1. In [Google Auth Platform → Clients](https://console.developers.google.com/auth/clients), create/select a project and a **Web application** OAuth client. Complete its Branding name/support-email settings; configure Audience/test access as required by your project's current mode. No Drive/Gmail scopes are needed.
+2. Add `http://localhost` and the actual frontend origin, normally `http://localhost:5173`, to **Authorized JavaScript origins**. The planned GIS callback flow does not need a redirect URI. Follow [Google's current setup guide](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) for console requirements.
+3. Put that public client ID in backend GOOGLE_CLIENT_ID. APP_ORIGIN must be the exact frontend scheme/host/port without a trailing slash, not the API address. Keep a stable private SESSION_SECRET generated by `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`; do not share it. Changing it invalidates existing signed cookies without deleting accounts.
+4. For local HTTP leave TRUST_PROXY_CIDRS unset and do not enable NODE_ENV=production. Keep any existing DATABASE_PATH. Restart `npx --yes npm@12.2.2 run dev` after changing backend/.env. `npm start` expects process environment and does not automatically load .env.
+
+The frontend uses `VITE_GOOGLE_CLIENT_ID` with the same public client ID; this is not a secret. Configuring the backend alone is not a browser login test. Production HTTPS/proxy setup still requires separate approval.
 
 Start development:
 
@@ -68,11 +122,27 @@ Use Ctrl+C in the terminal to request shutdown. Do not run development and compi
 
 ## Configuration
 
+### Manual monster catalog and test data
+
+The owner edits `src/database/monster-catalog.json`; its existing example records are placeholders. Build first, then explicitly select an **existing** database and the JSON file. Review the paths and back up any data to preserve:
+
+```powershell
+npx --yes npm@12.2.2 run build
+node dist/database/import-catalog.js --database "C:\path\to\test.sqlite" --catalog "src/database/monster-catalog.json" --replace-recipes
+node src/database/grant-test-monsters.mjs --database "C:\path\to\test.sqlite" --username "YourTestUsername"
+```
+
+The importer upserts species and **replaces all recipes** with the JSON's recipes in one transaction; omitted species are retained. Empty monster arrays and invalid/conflicting recipes are rejected. Relative asset paths such as `monsters/slime.png` are stored as `/monsters/slime.png`; place the actual assets under `frontend/public/monsters/`. Existing instance stats, users and progress are not reset. Neither script runs at server startup or migrates storage. Granting test monsters adds one per species on every run and does not mark starters as granted; it rejects `NODE_ENV=production`, but that setting alone cannot prove the database is safe to use. Verify the selected path; do not deploy the test-grant tool. The JSON is not automatically copied to `dist`, so provide it explicitly. These tools were tested on disposable databases; Linux ARM64 remains unverified.
+
 | Variable | Default | Validation |
 | --- | --- | --- |
 | `PORT` | `3000` when absent | Digits representing a safe integer between 1 and 65535. Empty, whitespace, fractional, signed, exponent, hexadecimal, out-of-range, and trailing-junk values are rejected. |
 | `NODE_ENV` | Unset | Exact `production` enables the stricter database path requirements. |
 | `DATABASE_PATH` | `backend/data/game.sqlite` outside production | Nonempty disk path without surrounding whitespace; production requires an explicit absolute path. Custom parents must exist. See storage rules below. |
+| `GOOGLE_CLIENT_ID` | Required | Google web client ID used as the exact ID-token audience. No client secret/service account is needed. |
+| `SESSION_SECRET` | Required | Stable private signing secret with at least 32 non-padding characters; generate 32 random bytes as 64 hex characters locally. Never commit or send it in chat. |
+| `APP_ORIGIN` | Required | Exact HTTP(S) browser origin, including actual frontend port, no path/credentials. Production requires HTTPS. |
+| `TRUST_PROXY_CIDRS` | Unset/disabled | Comma-separated explicit IP/CIDR allowlist only; no wildcards/hop counts/blanket aliases or /0. Do not enable unless the actual proxy is controlled and backend exposure is understood. |
 
 There is no automatic fallback to another port. An invalid port or occupied address produces an error and unsuccessful exit status without a successful-startup message.
 
@@ -93,13 +163,13 @@ The server uses Node's default bind address: unspecified IPv6 when available, ot
 
 ### SQLite storage — feature 002
 
-`src/database.ts` exports `resolveDatabasePath(value, nodeEnv)` and `openDatabase(value, nodeEnv)`. `startServer` validates PORT first, passes `process.env.DATABASE_PATH` and `process.env.NODE_ENV` to the connection module, then runs migrations before creating/binding HTTP. Importing the modules does not open SQLite. Running `npm run dev`/`npm start` now initializes persistent storage; inspect any existing unfamiliar file before using that path. Implementation checks use temporary storage only.
+`src/database/database.ts` exports `resolveDatabasePath(value, nodeEnv)` and `openDatabase(value, nodeEnv)`. `startServer` validates PORT first, passes `process.env.DATABASE_PATH` and `process.env.NODE_ENV` to the connection module, then runs migrations before creating/binding HTTP. Importing the modules does not open SQLite. Running `npm run dev`/`npm start` now initializes persistent storage; inspect any existing unfamiliar file before using that path. Implementation checks use temporary storage only.
 
 - Nonproduction with an absent path resolves to `backend/data/game.sqlite`; opening that default creates its parent directory if necessary. No such workspace file is created by the tests.
 - Explicit relative paths resolve against the package; their parent must already exist. Production requires an explicit absolute path.
 - Empty/whitespace and in-memory paths are rejected; normalized lexical paths inside source/build/dependency directories are blocked, including `..` traversal. DATABASE_PATH is trusted operator configuration: symbolic links/junctions and real target locations are not inspected. Operators must keep actual storage outside code/build/dependency directories, including when using links. Directory targets, missing custom parents, permission problems and invalid database files are left to the driver's normal errors; no explicit regular-file preflight is performed.
 - Opening enables and verifies foreign keys, WAL, FULL synchronization, and a 1,000 ms busy timeout. The caller owns the returned native connection and must close it. Initialization failure attempts to close an acquired connection.
-- `src/migrations.ts` exports the ordered migration definitions and `runMigrations(database)`. The runner creates the history table plus eight empty domain tables and seven explicit indexes. It runs only when explicitly called, not when opening/importing a connection.
+- `src/database/migrations.ts` exports the ordered migration definitions and `runMigrations(database)`. The runner creates the history table plus eight empty domain tables and seven explicit indexes. It runs only when explicitly called, not when opening/importing a connection.
 - All domain columns are required except species aspects and `player_progress.starters_granted_at`. Username selection must precede future account insertion. Resources/levels are nonnegative; difficulty codes are 1–4; `normal` is an accepted type identifier, not a default. Recovery uses `tired_until` only.
 - `startServer` owns the connection, closes it on migration/bind failure, and supplies database cleanup to HTTP shutdown. Direct callers of `openDatabase`/`runMigrations` still own their connection and must close it themselves.
 
@@ -121,7 +191,7 @@ npx --yes npm@12.2.2 run build
 npx --yes npm@12.2.2 test
 ```
 
-Build **before** testing: subprocess and module-parity tests require current `dist/index.js`, `dist/database.js` and `dist/migrations.js`. Rebuild after source changes so those tests exercise current code.
+Build **before** testing: subprocess and module-parity tests require current `dist/index.js`, `dist/database/database.js` and `dist/database/migrations.js`. Rebuild after source changes so those tests exercise current code.
 
 All child tests receive their own absolute DATABASE_PATH with an existing temporary parent directory, overriding inherited configuration. Async-child cleanup stops/waits for the child before removing storage; short synchronous regression children also have a bounded timeout and finish before storage is removed. The full suite now passes. Point TEMP/TMP to disposable test storage when needed; tests do not load the real `.env`. Pure HTTP/port checks still do not open SQLite. npm/Node may create a compile cache under TEMP independently of test databases.
 
@@ -157,6 +227,8 @@ This procedure passed in a separate Windows x64 directory with a temporary absol
 ```sh
 NODE_ENV=production DATABASE_PATH=/var/lib/monster-girl/game.sqlite PORT=3000 npx --yes npm@12.2.2 start
 ```
+
+Also supply GOOGLE_CLIENT_ID, SESSION_SECRET and an HTTPS APP_ORIGIN through the runtime environment before this production command. They are omitted from the inline example to avoid embedding secrets; compiled start does not read the developer .env.
 
 On PowerShell, assign `$env:NODE_ENV`, `$env:DATABASE_PATH` (an absolute Windows path) and `$env:PORT` before the same start command. These are configuration examples, not a deployment setup; Linux ARM64 remains unverified. Give the backend account read/write/create access to its private persistent directory, including WAL/SHM files. Keep storage on a local filesystem, separate from releases and `dist/`, and retain the same path across rebuilds/restarts. Do not place WAL storage on a network share or run multiple backend writers as an unreviewed scaling strategy.
 
@@ -218,11 +290,19 @@ These responses use `application/json; charset=utf-8`. Internal errors produce a
 | `src/app.ts` | `createApp`, health, 404 fallback, and exported error handler. No listener starts on import. |
 | `src/server.ts` | `readPort`, SQLite startup ownership, HTTP readiness and `registerShutdown` with database cleanup after HTTP. |
 | `src/index.ts` | Executable entry point and startup-failure exit status. |
-| `src/database.ts` | Explicit SQLite path validation/open/settings; called by startup before migrations/HTTP. |
-| `src/migrations.ts` | Initial nine-table schema, checksums/history and transactional runner; called explicitly by startup. |
+| `src/database/database.ts` | Explicit SQLite path validation/open/settings; called by startup before migrations/HTTP. |
+| `src/database/migrations.ts` | Initial nine-table schema, checksums/history and transactional runner; called explicitly by startup. |
+| `src/auth.ts` | Explicit auth settings, session types and security/cookie-deadline helpers. |
+| `src/session-store.ts` | Borrowed-connection persistent sessions adapter, supplied to the auth router at startup. |
+| `src/routes/auth.ts` | Auth-prefix protocol/cache/session middleware, origin/CSRF/body guards, five routes and safe auth/parser errors. |
+| `src/controllers/auth.ts` | HTTP input/session inspection, renewal/save/cleanup, minimal responses and logout. |
+| `src/services/auth.ts` | Official Google verification, username rules, account/progress lookups and atomic registration SQL. |
 | `tests/app.test.ts` | Application isolation and HTTP response contracts. |
 | `tests/server.test.ts` | Port validation, source/compiled subprocesses, draining, timeout, repeated shutdown, and platform-aware signal tests. |
 | `tests/database.test.ts` | Temporary connection/path/settings checks plus schema constraints, migration history, rollback and source/compiled parity. |
+| `tests/auth.test.ts` | Focused settings/trust/CSRF/protocol/cookie-deadline helper tests. |
+| `tests/session-store.test.ts` | Disposable session persistence, deadlines, malformed state, ownership and callback/error tests. |
+| `tests/auth-endpoints.test.ts` | Focused real endpoint flows using local RSA-signed tokens and controlled Google certificates, plus atomicity/session-failure recovery. |
 | `tsconfig.json` | Strict checking of source and tests without emitting output. |
 | `tsconfig.build.json` | Emits application source only into `dist/`, not tests. |
 

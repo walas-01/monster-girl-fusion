@@ -17,7 +17,31 @@ body {
   min-height: 100svh;
 }
 
-:focus-visible {
+.monster-image {
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white) drop-shadow(0 -1px white);
+}
+
+button, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus, input:focus, select:focus, textarea:focus {
+  outline: none;
+}
+
+.keyboard-navigation :focus-visible {
   outline: 2px solid #c084fc;
   outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .monster-detail-dialog[open] {
+    animation: slide-in-from-right 200ms ease-out;
+  }
+}
+
+@keyframes slide-in-from-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
 }

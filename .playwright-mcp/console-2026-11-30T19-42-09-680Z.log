@@ -1,0 +1,11 @@
+[     294ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5195/node_modules/.vite/deps/react-dom_client.js?v=4b91a4c7:15801
+[     354ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5195/api/auth/session:0
+[     355ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5195/api/auth/session:0
+[    9501ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5195/node_modules/.vite/deps/react-dom_client.js?v=4b91a4c7:15801
+[    9579ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5195/api/auth/logout:0
+[    9663ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:5195/api/auth/logout:0
+[   10119ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://accounts.google.com/gsi/button?type=standard&theme=filled_black&size=large&is_fedcm_supported=true&client_id=test-client.apps.googleusercontent.com&iframe_id=gsi_739616_912881&cas=08CDsFcVYKhP%2FUwGRK4woouX77HmpEMe7QCs7jrlY9Q&hl=es:0
+[   10285ms] [ERROR] [GSI_LOGGER]: The given client ID is not found. @ https://ssl.gstatic.com/_/gsi/_/js/k=gsi.gsi.es.X6SBqU4VKYw.O/am=AAAAAIAggEEXBQ/d=1/rs=AF0KOtVQiAFNUAT_KjJXgApKhuakzKN28Q/m=credential_button_library:88
+[   19941ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5195/node_modules/.vite/deps/react-dom_client.js?v=4b91a4c7:15801
+[   20214ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://accounts.google.com/gsi/button?type=standard&theme=filled_black&size=large&is_fedcm_supported=true&client_id=test-client.apps.googleusercontent.com&iframe_id=gsi_749823_192431&cas=ApEWiRjkhQcBMw5L5tUQRnMiB%2FjbawKz%2FcriCSM1kso&hl=es:0
+[   20298ms] [ERROR] [GSI_LOGGER]: The given client ID is not found. @ https://ssl.gstatic.com/_/gsi/_/js/k=gsi.gsi.es.X6SBqU4VKYw.O/am=AAAAAIAggEEXBQ/d=1/rs=AF0KOtVQiAFNUAT_KjJXgApKhuakzKN28Q/m=credential_button_library:88

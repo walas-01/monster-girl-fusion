@@ -1,0 +1,530 @@
+{
+  "monsters": [
+    {
+      "id": "slime",
+      "name_en": "Slime Girl",
+      "name_es": "Chica Slime",
+      "tier": 1,
+      "type": "slime",
+      "aspect": null,
+      "base_hp": 44,
+      "base_atk": 9,
+      "base_spd": 1,
+      "base_aim": 3,
+      "image_path": "monsters/slime.png",
+      "recipes": []
+    },
+    {
+      "id": "lizard",
+      "name_en": "Lizard Woman",
+      "name_es": "Mujer Lagarto",
+      "tier": 1,
+      "type": "scales",
+      "aspect": null,
+      "base_hp": 34,
+      "base_atk": 12,
+      "base_spd": 3,
+      "base_aim": 3,
+      "image_path": "monsters/lizard.png",
+      "recipes": []
+    },
+    {
+      "id": "lamb",
+      "name_en": "Lamb",
+      "name_es": "Cordera",
+      "tier": 1,
+      "type": "fur",
+      "aspect": null,
+      "base_hp": 54,
+      "base_atk": 6,
+      "base_spd": 3,
+      "base_aim": 3,
+      "image_path": "monsters/lamb.png",
+      "recipes": []
+    },
+    {
+      "id": "pig",
+      "name_en": "Pig Girl",
+      "name_es": "Chica Cerdo",
+      "tier": 1,
+      "type": "normal",
+      "aspect": "gatherer",
+      "base_hp": 48,
+      "base_atk": 10,
+      "base_spd": 3,
+      "base_aim": 2,
+      "image_path": "monsters/pig.png",
+      "recipes": [
+        {
+          "parent1": "lamb",
+          "parent2": "slime"
+        }
+      ]
+    },
+    {
+      "id": "mouse",
+      "name_en": "Mouse Girl",
+      "name_es": "Ratoncita",
+      "tier": 1,
+      "type": "fur",
+      "aspect": null,
+      "base_hp": 28,
+      "base_atk": 13,
+      "base_spd": 5,
+      "base_aim": 2,
+      "image_path": "monsters/mouse.png",
+      "recipes": [
+        {
+          "parent1": "lamb",
+          "parent2": "lizard"
+        }
+      ]
+    },
+    {
+      "id": "mergirl",
+      "name_en": "Mergirl",
+      "name_es": "Chica Pez",
+      "tier": 1,
+      "type": "scales",
+      "aspect": null,
+      "base_hp": 48,
+      "base_atk": 10,
+      "base_spd": 4,
+      "base_aim": 4,
+      "image_path": "monsters/mergirl.png",
+      "recipes": [
+        {
+          "parent1": "lizard",
+          "parent2": "slime"
+        }
+      ]
+    },
+    {
+      "id": "bunny",
+      "name_en": "Bunny Girl",
+      "name_es": "Coneja",
+      "tier": 1,
+      "type": "fur",
+      "aspect": null,
+      "base_hp": 42,
+      "base_atk": 11,
+      "base_spd": 6,
+      "base_aim": 4,
+      "image_path": "monsters/bunny.png",
+      "recipes": [
+        {
+          "parent1": "lamb",
+          "parent2": "mouse"
+        }
+      ]
+    },
+    {
+      "id": "cow",
+      "name_en": "Cow Woman",
+      "name_es": "Mujer Vaca",
+      "tier": 1,
+      "type": "fur",
+      "aspect": "motherly",
+      "base_hp": 72,
+      "base_atk": 11,
+      "base_spd": 3,
+      "base_aim": 4,
+      "image_path": "monsters/cow.png",
+      "recipes": [
+        {
+          "parent1": "lamb",
+          "parent2": "pig"
+        }
+      ]
+    },
+    {
+      "id": "minotaur",
+      "name_en": "Minotaur",
+      "name_es": "Minotaura",
+      "tier": 1,
+      "type": "fur",
+      "aspect": "big",
+      "base_hp": 70,
+      "base_atk": 22,
+      "base_spd": 4,
+      "base_aim": 5,
+      "image_path": "monsters/minotaur.png",
+      "recipes": [
+        {
+          "parent1": "pig",
+          "parent2": "cow"
+        }
+      ]
+    },
+    {
+      "id": "mermaid",
+      "name_en": "Mermaid",
+      "name_es": "Sirena",
+      "tier": 1,
+      "type": "scales",
+      "aspect": null,
+      "base_hp": 52,
+      "base_atk": 14,
+      "base_spd": 3,
+      "base_aim": 5,
+      "image_path": "monsters/mermaid.png",
+      "recipes": [
+        {
+          "parent1": "lizard",
+          "parent2": "mergirl"
+        }
+      ]
+    },
+    {
+      "id": "jellyfish",
+      "name_en": "Jellyfish Girl",
+      "name_es": "Aguaviva",
+      "tier": 1,
+      "type": "slime",
+      "aspect": "healer",
+      "base_hp": 62,
+      "base_atk": 8,
+      "base_spd": 3,
+      "base_aim": 6,
+      "image_path": "monsters/jellyfish.png",
+      "recipes": [
+        {
+          "parent1": "slime",
+          "parent2": "mergirl"
+        }
+      ]
+    },
+    {
+      "id": "bubble_slime",
+      "name_en": "Bubble Slime",
+      "name_es": "Slime Burbuja",
+      "tier": 1,
+      "type": "slime",
+      "aspect": null,
+      "base_hp": 56,
+      "base_atk": 12,
+      "base_spd": 3,
+      "base_aim": 5,
+      "image_path": "monsters/bubble_slime.png",
+      "recipes": [
+        {
+          "parent1": "slime",
+          "parent2": "jellyfish"
+        }
+      ]
+    },
+    {
+      "id": "harpy",
+      "name_en": "Harpy",
+      "name_es": "Harpía",
+      "tier": 2,
+      "type": "feathers",
+      "aspect": null,
+      "base_hp": 44,
+      "base_atk": 14,
+      "base_spd": 6,
+      "base_aim": 3,
+      "image_path": "monsters/harpy.png",
+      "recipes": []
+    },
+    {
+      "id": "bat",
+      "name_en": "Bat Girl",
+      "name_es": "Chica Murciélago",
+      "tier": 2,
+      "type": "feathers",
+      "aspect": "vampiric",
+      "base_hp": 36,
+      "base_atk": 20,
+      "base_spd": 7,
+      "base_aim": 4,
+      "image_path": "monsters/bat.png",
+      "recipes": [
+        {
+          "parent1": "harpy",
+          "parent2": "bunny"
+        }
+      ]
+    },
+    {
+      "id": "egg_slime",
+      "name_en": "Egg Slime",
+      "name_es": "Slime de huevo",
+      "tier": 2,
+      "type": "slime",
+      "aspect": null,
+      "base_hp": 68,
+      "base_atk": 9,
+      "base_spd": 4,
+      "base_aim": 4,
+      "image_path": "monsters/egg_slime.png",
+      "recipes": [
+        {
+          "parent1": "harpy",
+          "parent2": "slime"
+        }
+      ]
+    },
+    {
+      "id": "plant",
+      "name_en": "Plant Woman",
+      "name_es": "Mujer Planta",
+      "tier": 2,
+      "type": "quills",
+      "aspect": null,
+      "base_hp": 64,
+      "base_atk": 11,
+      "base_spd": 2,
+      "base_aim": 5,
+      "image_path": "monsters/plant.png",
+      "recipes": []
+    },
+    {
+      "id": "poison_slime",
+      "name_en": "Poison Slime",
+      "name_es": "Slime venenosa",
+      "tier": 2,
+      "type": "slime",
+      "aspect": "hazardous",
+      "base_hp": 48,
+      "base_atk": 18,
+      "base_spd": 4,
+      "base_aim": 4,
+      "image_path": "monsters/poison_slime.png",
+      "recipes": [
+        {
+          "parent1": "plant",
+          "parent2": "slime"
+        }
+      ]
+    },
+    {
+      "id": "carnivore_plant",
+      "name_en": "Carnivore Plant",
+      "name_es": "Planta Carnívora",
+      "tier": 2,
+      "type": "quills",
+      "aspect": "hazardous",
+      "base_hp": 58,
+      "base_atk": 15,
+      "base_spd": 3,
+      "base_aim": 5,
+      "image_path": "monsters/carnivorous_plant.png",
+      "recipes": [
+        {
+          "parent1": "plant",
+          "parent2": "lizard"
+        }
+      ]
+    },
+    {
+      "id": "dryad",
+      "name_en": "Dryad",
+      "name_es": "Druida",
+      "tier": 2,
+      "type": "quills",
+      "aspect": null,
+      "base_hp": 58,
+      "base_atk": 12,
+      "base_spd": 6,
+      "base_aim": 5,
+      "image_path": "monsters/dryad.png",
+      "recipes": [
+        {
+          "parent1": "plant",
+          "parent2": "lamb"
+        }
+      ]
+    },
+    {
+      "id": "moth",
+      "name_en": "Moth Woman",
+      "name_es": "Mujer Polilla",
+      "tier": 2,
+      "type": "quills",
+      "aspect": null,
+      "base_hp": 58,
+      "base_atk": 12,
+      "base_spd": 6,
+      "base_aim": 3,
+      "image_path": "monsters/moth.png",
+      "recipes": [
+        {
+          "parent1": "plant",
+          "parent2": "harpy"
+        }
+      ]
+    },
+    {
+      "id": "bee",
+      "name_en": "Bee",
+      "name_es": "Abeja",
+      "tier": 2,
+      "type": "quills",
+      "aspect": "gatherer",
+      "base_hp": 42,
+      "base_atk": 16,
+      "base_spd": 5,
+      "base_aim": 4,
+      "image_path": "monsters/bee.png",
+      "recipes": [
+        {
+          "parent1": "plant",
+          "parent2": "moth"
+        }
+      ]
+    },
+    {
+      "id": "mushroom",
+      "name_en": "Mushroom Girl",
+      "name_es": "Chica Hongo",
+      "tier": 2,
+      "type": "quills",
+      "aspect": null,
+      "base_hp": 66,
+      "base_atk": 14,
+      "base_spd": 5,
+      "base_aim": 5,
+      "image_path": "monsters/mushroom.png",
+      "recipes": [
+        {
+          "parent1": "carnivore_plant",
+          "parent2": "poison_slime"
+        }
+      ]
+    },
+    {
+      "id": "honey_slime",
+      "name_en": "Honey Slime",
+      "name_es": "Slime de miel",
+      "tier": 2,
+      "type": "slime",
+      "aspect": "healer",
+      "base_hp": 76,
+      "base_atk": 14,
+      "base_spd": 4,
+      "base_aim": 5,
+      "image_path": "monsters/honey_slime.png",
+      "recipes": [
+        {
+          "parent1": "bee",
+          "parent2": "slime"
+        }
+      ]
+    },
+    {
+      "id": "frog",
+      "name_en": "Frog Girl",
+      "name_es": "Chica Rana",
+      "tier": 2,
+      "type": "slime",
+      "aspect": null,
+      "base_hp": 62,
+      "base_atk": 13,
+      "base_spd": 6,
+      "base_aim": 4,
+      "image_path": "monsters/frog.png",
+      "recipes": [
+        {
+          "parent1": "poison_slime",
+          "parent2": "lizard"
+        }
+      ]
+    },
+    {
+      "id": "lamia",
+      "name_en": "Lamia",
+      "name_es": "Lamia",
+      "tier": 2,
+      "type": "scales",
+      "aspect": "aggressive",
+      "base_hp": 56,
+      "base_atk": 17,
+      "base_spd": 7,
+      "base_aim": 5,
+      "image_path": "monsters/lamia.png",
+      "recipes": [
+        {
+          "parent1": "frog",
+          "parent2": "lizard"
+        }
+      ]
+    },
+    {
+      "id": "medusa",
+      "name_en": "Medusa",
+      "name_es": "Medusa",
+      "tier": 2,
+      "type": "scales",
+      "aspect": null,
+      "base_hp": 64,
+      "base_atk": 22,
+      "base_spd": 7,
+      "base_aim": 6,
+      "image_path": "monsters/medusa.png",
+      "recipes": [
+        {
+          "parent1": "mermaid",
+          "parent2": "lamia"
+        }
+      ]
+    },
+    {
+      "id": "basilisk",
+      "name_en": "Basilisk",
+      "name_es": "Basilisco",
+      "tier": 2,
+      "type": "feathers",
+      "aspect": null,
+      "base_hp": 58,
+      "base_atk": 26,
+      "base_spd": 6,
+      "base_aim": 7,
+      "image_path": "monsters/basilisk.png",
+      "recipes": [
+        {
+          "parent1": "medusa",
+          "parent2": "harpy"
+        }
+      ]
+    },
+    {
+      "id": "spider",
+      "name_en": "Spider Woman",
+      "name_es": "Mujer araña",
+      "tier": 2,
+      "type": "quills",
+      "aspect": "venomous",
+      "base_hp": 64,
+      "base_atk": 19,
+      "base_spd": 7,
+      "base_aim": 7,
+      "image_path": "monsters/spider_woman.png",
+      "recipes": [
+        {
+          "parent1": "moth",
+          "parent2": "mushroom"
+        }
+      ]
+    },
+    {
+      "id": "cake_queen",
+      "name_en": "Cake Queen",
+      "name_es": "Reina Pastel",
+      "tier": 2,
+      "type": "normal",
+      "aspect": "healer",
+      "base_hp": 94,
+      "base_atk": 13,
+      "base_spd": 5,
+      "base_aim": 7,
+      "image_path": "monsters/cake_queen.png",
+      "recipes": [
+        {
+          "parent1": "honey_slime",
+          "parent2": "egg_slime"
+        }
+      ]
+    }
+  ]
+}

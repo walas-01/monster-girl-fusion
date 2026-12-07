@@ -12,9 +12,17 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import Database from 'better-sqlite3';
-import { openDatabase } from '../src/database.ts';
-import { runMigrations } from '../src/migrations.ts';
+import { openDatabase } from '../src/database/database.ts';
+import { runMigrations } from '../src/database/migrations.ts';
 import { readPort, registerShutdown, startServer } from '../src/server.ts';
+
+// Explicit harmless values override inherited operator secrets in every server fixture.
+const testAuthEnvironment = {
+  GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
+  SESSION_SECRET: 's'.repeat(64),
+  APP_ORIGIN: 'https://game.example.invalid',
+  TRUST_PROXY_CIDRS: '',
+};
 
 test('uses port 3000 when PORT is not defined', () => {
   assert.equal(readPort(undefined), 3000);
@@ -123,7 +131,7 @@ for (const entry of ['src/index.ts', 'dist/index.js']) {
     const runFile = promisify(execFile);
     const backendRun = runFile(process.execPath, [entry], {
       cwd: new URL('../', import.meta.url),
-      env: { ...process.env, PORT: String(address.port), DATABASE_PATH: join(directory, 'game.sqlite') },
+      env: { ...process.env, ...testAuthEnvironment, PORT: String(address.port), DATABASE_PATH: join(directory, 'game.sqlite') },
       timeout: 5000,
       killSignal: 'SIGKILL',
       encoding: 'utf8',
@@ -158,7 +166,7 @@ for (const value of ['', 'invalid']) {
     const runFile = promisify(execFile);
     const backendRun = runFile(process.execPath, ['dist/index.js'], {
       cwd: new URL('../', import.meta.url),
-      env: { ...process.env, PORT: value, DATABASE_PATH: join(directory, 'game.sqlite') },
+      env: { ...process.env, ...testAuthEnvironment, PORT: value, DATABASE_PATH: join(directory, 'game.sqlite') },
       timeout: 5000,
       killSignal: 'SIGKILL',
       encoding: 'utf8',
@@ -199,6 +207,7 @@ test('compiled entry starts and serves health without TypeScript execution', { t
     cwd: new URL('../', import.meta.url),
     env: {
       ...process.env,
+      ...testAuthEnvironment,
       PORT: String(address.port),
       NODE_ENV: 'production',
       DATABASE_PATH: join(directory, 'game.sqlite'),
@@ -281,7 +290,7 @@ for (const { entry, module, flags } of [
       // This short-lived child exits itself after shutdown; SIGKILL is timeout cleanup only.
       const result = spawnSync(process.execPath, [...flags, '--input-type=module', '--eval', script], {
         cwd: new URL('../', import.meta.url),
-        env: { ...process.env, PORT: String(address.port), NODE_ENV: 'production', DATABASE_PATH: path },
+        env: { ...process.env, ...testAuthEnvironment, PORT: String(address.port), NODE_ENV: 'production', DATABASE_PATH: path },
         timeout: 5000,
         killSignal: 'SIGKILL',
         encoding: 'utf8',
@@ -374,7 +383,7 @@ for (const { entry, module, flags } of [
       // An occupied port makes the expected DB error prove initialization precedes binding.
       const result = spawnSync(process.execPath, [...flags, entry], {
         cwd: new URL('../', import.meta.url),
-        env: { ...process.env, PORT: String(address.port), NODE_ENV: 'production', DATABASE_PATH: configuredPath },
+        env: { ...process.env, ...testAuthEnvironment, PORT: String(address.port), NODE_ENV: 'production', DATABASE_PATH: configuredPath },
         timeout: 5000,
         killSignal: 'SIGKILL',
         encoding: 'utf8',
@@ -557,7 +566,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     const directory = mkdtempSync(join(tmpdir(), 'monster-child-'));
     const child = spawn(process.execPath, ['--input-type=module', '--eval', signalChildScript], {
       cwd: new URL('../', import.meta.url),
-      env: { ...process.env, DATABASE_PATH: join(directory, 'game.sqlite') },
+      env: { ...process.env, ...testAuthEnvironment, DATABASE_PATH: join(directory, 'game.sqlite') },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
 
@@ -621,6 +630,10 @@ function configureLifecycleStartup(context: TestContext) {
     PORT: process.env.PORT,
     DATABASE_PATH: process.env.DATABASE_PATH,
     NODE_ENV: process.env.NODE_ENV,
+    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+    SESSION_SECRET: process.env.SESSION_SECRET,
+    APP_ORIGIN: process.env.APP_ORIGIN,
+    TRUST_PROXY_CIDRS: process.env.TRUST_PROXY_CIDRS,
   };
 
   context.after(() => {
@@ -636,6 +649,7 @@ function configureLifecycleStartup(context: TestContext) {
   process.env.PORT = '3000';
   process.env.DATABASE_PATH = path;
   process.env.NODE_ENV = 'test';
+  Object.assign(process.env, testAuthEnvironment);
 
   return path;
 }
@@ -664,6 +678,43 @@ test('lifecycle: database configuration failure prevents HTTP startup', async (c
   assert.equal(existsSync(path), false);
   assert.equal(listen.mock.callCount(), 0);
   assert.equal(log.mock.callCount(), 0);
+});
+
+for (const key of ['GOOGLE_CLIENT_ID', 'SESSION_SECRET', 'APP_ORIGIN']) {
+  test(`lifecycle: missing ${key} fails before opening SQLite or binding HTTP`, async (context) => {
+    const path = configureLifecycleStartup(context);
+    delete process.env[key];
+    const pragma = context.mock.method(Database.prototype, 'pragma');
+    const listen = context.mock.method(Server.prototype, 'listen');
+
+    await assert.rejects(startServer(), new RegExp(key));
+    assert.equal(existsSync(path), false);
+    assert.equal(pragma.mock.callCount(), 0);
+    assert.equal(listen.mock.callCount(), 0);
+  });
+}
+
+test('lifecycle: session-store initialization failure closes SQLite before binding', async (context) => {
+  configureLifecycleStartup(context);
+  const originalPrepare = Database.prototype.prepare;
+  const close = context.mock.method(Database.prototype, 'close');
+  const listen = context.mock.method(Server.prototype, 'listen');
+  const sigint = process.listeners('SIGINT');
+  const sigterm = process.listeners('SIGTERM');
+
+  context.mock.method(Database.prototype, 'prepare', function (this: Database.Database, sql: string) {
+    if (sql === 'DELETE FROM sessions WHERE expires_at <= ?') {
+      throw new Error('Injected session-store initialization failure.');
+    }
+    return originalPrepare.call(this, sql);
+  });
+
+  await assert.rejects(startServer(), /Injected session-store initialization failure/);
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal((close.mock.calls[0].this as Database.Database).open, false);
+  assert.equal(listen.mock.callCount(), 0);
+  assert.deepEqual(process.listeners('SIGINT'), sigint);
+  assert.deepEqual(process.listeners('SIGTERM'), sigterm);
 });
 
 test('lifecycle: migration failure closes SQLite before any HTTP listener is created', async (context) => {

@@ -1,0 +1,10 @@
+- main [ref=f2e3]:
+  - generic [ref=f2e4]:
+    - generic [ref=f2e5]:
+      - heading "MonsterFusion" [level=1] [ref=f2e6]
+      - paragraph [ref=f2e7]: We are preparing the foundation of the game. There is nothing to play yet.
+    - generic [ref=f2e8]:
+      - generic [ref=f2e9]: Language
+      - combobox "Language" [ref=f2e10]:
+        - option "English" [selected]
+        - option "Español"

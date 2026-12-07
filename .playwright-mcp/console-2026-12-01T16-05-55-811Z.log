@@ -1,0 +1,14 @@
+[      55ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5190/node_modules/.vite/deps/react-dom_client.js?v=11a020f2:15801
+[     185ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://accounts.google.com/gsi/button?type=standard&theme=filled_black&size=large&is_fedcm_supported=true&client_id=fixture.apps.googleusercontent.com&iframe_id=gsi_155925_876635&cas=XNOQpHEs%2FgAC4nGSRH6amzQLYRekz58kzyRJ%2FlHQAeg&hl=en:0
+[     313ms] [ERROR] [GSI_LOGGER]: The given client ID is not found. @ https://ssl.gstatic.com/_/gsi/_/js/k=gsi.gsi.en.O0Oucq-a-wI.O/am=AAAAAIAggGEXBQ/d=1/rs=AF0KOtW2gjjTXYbmx-NxAri1f5iCISt7gQ/m=credential_button_library:88
+[   11246ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5190/node_modules/.vite/deps/react-dom_client.js?v=11a020f2:15801
+[   11303ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5190/node_modules/.vite/deps/react-dom_client.js?v=11a020f2:15801
+[   39110ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5190/node_modules/.vite/deps/react-dom_client.js?v=11a020f2:15801
+[   51540ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5190/api/player/summary:0
+[   51606ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://accounts.google.com/gsi/button?type=standard&theme=filled_black&size=large&is_fedcm_supported=true&client_id=fixture.apps.googleusercontent.com&iframe_id=gsi_207349_744370&cas=lOzPZHmgXD0PosMeUEm3h9Nzk9ONaVyrlI3XOgrIrOA&hl=es:0
+[   51623ms] [ERROR] [GSI_LOGGER]: The given client ID is not found. @ https://ssl.gstatic.com/_/gsi/_/js/k=gsi.gsi.es.X6SBqU4VKYw.O/am=AAAAAIAggEEXBQ/d=1/rs=AF0KOtVQiAFNUAT_KjJXgApKhuakzKN28Q/m=credential_button_library:88
+[   61067ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5190/node_modules/.vite/deps/react-dom_client.js?v=11a020f2:15801
+[   61178ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5190/api/auth/logout:0
+[   70228ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:5190/api/auth/logout:0
+[   70249ms] [ERROR] Failed to load resource: net::ERR_FAILED @ https://accounts.google.com/gsi/client:0
+[   87267ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5190/@vite/client:1077

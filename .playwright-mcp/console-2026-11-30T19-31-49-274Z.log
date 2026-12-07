@@ -1,0 +1,9 @@
+[     300ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/deps/react-dom_client.js?v=26053b59:15801
+[     343ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5196/api/auth/session:0
+[     344ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5196/api/auth/session:0
+[   13783ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/deps/react-dom_client.js?v=26053b59:15801
+[   13905ms] [ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:5196/api/auth/username:0
+[   13962ms] [ERROR] Failed to load resource: the server responded with a status of 400 (Bad Request) @ http://localhost:5196/api/auth/username:0
+[   14006ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://localhost:5196/api/auth/username:0
+[   22648ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/deps/react-dom_client.js?v=26053b59:15801
+[   22711ms] [ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:5196/api/auth/username:0

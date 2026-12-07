@@ -1,0 +1,38 @@
+- main [ref=e3]:
+  - region [ref=e4]:
+    - heading "Detalles del monstruo" [level=2] [ref=e6]
+    - generic [ref=e8]:
+      - heading "Monstruo Ejemplo" [level=3] [ref=e9]
+      - generic [ref=e10]:
+        - 'generic "Tier: D" [ref=e11]': D
+        - generic [ref=e12]: Pelaje
+      - table [ref=e14]:
+        - rowgroup [ref=e15]:
+          - row [ref=e16]:
+            - rowheader "HP" [ref=e17]
+            - cell [ref=e19]:
+              - progressbar "HP" [ref=e20]
+            - cell "175/175" [ref=e21]
+          - row [ref=e22]:
+            - rowheader "ATK" [ref=e23]
+            - cell [ref=e25]:
+              - progressbar "ATK" [ref=e26]
+            - cell "17/40" [ref=e27]
+          - row [ref=e28]:
+            - rowheader "SPD" [ref=e29]
+            - cell [ref=e31]:
+              - progressbar "SPD" [ref=e32]
+            - cell "18/18" [ref=e33]
+          - row [ref=e34]:
+            - rowheader "AIM" [ref=e35]
+            - cell [ref=e37]:
+              - progressbar "AIM" [ref=e38]
+            - cell "81%/95%" [ref=e39]
+    - region [ref=e40]:
+      - heading "Recetas de fusión" [level=3] [ref=e41]
+      - paragraph [ref=e42]: No hay recetas de fusión disponibles para este monstruo.
+      - list
+    - region [ref=e43]:
+      - heading "Posibles fusiones" [level=3] [ref=e44]
+      - paragraph [ref=e45]: No hay resultados de fusión disponibles para este monstruo.
+      - list

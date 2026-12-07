@@ -55,7 +55,7 @@ One row per Google-linked player. Three fixed resource balances do not require a
 
 Usernames are case-insensitively unique. The future account flow must collect the username before inserting the user row; this schema change does not implement that flow. Application validation must trim surrounding whitespace and accept 3–20 ASCII letters, digits, and underscores, including at least one letter or digit. Once assigned, a username cannot be changed through the normal application. All `users` columns are required; resource balances must be at least zero.
 
-Starting resource balances remain undecided. Awards and purchases must prevent overflow and negative balances. Do not duplicate balances in progression, sessions, or browser storage.
+Feature 004's approved account-creation policy initializes crystals, mushrooms and souls to zero, explicitly in the service transaction rather than SQL defaults. Implementation waits for approval of that feature's plan. Awards and purchases must prevent overflow and negative balances. Do not duplicate balances in progression, sessions, or browser storage.
 
 ### `player_progress`
 
@@ -72,9 +72,9 @@ One row per initialized player. Separating this small group keeps account data d
 
 `user_id` is sufficient as the primary key: no separate progression ID or duplicate owner index is needed.
 
-Only `starters_granted_at` is nullable in progression: NULL means delivery has not happened. Purchased levels are required nonnegative integers. Difficulty is required, encoded as 1 = Easy, 2 = Normal, 3 = Hard, 4 = Very Hard; this does not pick its initial unlocked value.
+Only `starters_granted_at` is nullable in progression: NULL means delivery has not happened. Purchased levels are required nonnegative integers. Difficulty is required, encoded as 1 = Easy, 2 = Normal, 3 = Hard, 4 = Very Hard. Feature 004's approved initial unlocked value is 1 (Easy), preserving the current schema without migration.
 
-Store purchased levels, not calculated capacities or timing multipliers. Costs, maximum levels, unlock requirements, and level effects belong in backend game definitions. Their exact values and initial progression remain undecided.
+Store purchased levels, not calculated capacities or timing multipliers. Feature 004's approved creation policy starts all three purchased levels at zero and leaves starters_granted_at NULL; zero levels do not imply zero base capacity. Costs, maximum levels, unlock requirements and level effects remain future backend game definitions. Account and progression rows must be created together after username confirmation, without resetting existing accounts or granting inventory.
 
 Starter creation and `starters_granted_at` must commit together. Recheck the marker inside the transaction. A username is not proof of starter delivery, and consuming starters must not make the player eligible again. Changing the starter roster must not silently regrant it to existing players.
 

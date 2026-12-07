@@ -1,0 +1,14 @@
+[     400ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801
+[     473ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5192/api/auth/session:0
+[     476ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5192/api/auth/session:0
+[   14104ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801
+[   14320ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801
+[   14352ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5192/api/player/summary:0
+[   15275ms] [ERROR] Failed to load resource: net::ERR_FAILED @ https://accounts.google.com/gsi/client:0
+[   23735ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801
+[   23769ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5192/api/player/summary:0
+[   23838ms] [ERROR] Failed to load resource: net::ERR_FAILED @ https://accounts.google.com/gsi/client:0
+[   29983ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801
+[   45776ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801
+[   45892ms] [ERROR] Failed to load resource: net::ERR_FAILED @ https://accounts.google.com/gsi/client:0
+[   67753ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5192/node_modules/.vite/deps/react-dom_client.js?v=4a35c494:15801

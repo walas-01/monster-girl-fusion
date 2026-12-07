@@ -1,0 +1,4 @@
+[     310ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5186/node_modules/.vite/deps/react-dom_client.js?v=ab83159f:15801
+[     365ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5186/api/auth/session:0
+[     374ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5186/api/auth/session:0
+[   13149ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5186/node_modules/.vite/deps/react-dom_client.js?v=ab83159f:15801

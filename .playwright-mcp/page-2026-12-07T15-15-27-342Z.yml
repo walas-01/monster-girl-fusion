@@ -1,0 +1,31 @@
+- main [ref=e3]:
+  - region [ref=e4]:
+    - generic [ref=e5]:
+      - button "Volver al inicio" [ref=e6]: ←
+      - heading "Detalles del monstruo" [level=2] [ref=e7]
+    - generic [ref=e9]:
+      - heading "Monstruo Ejemplo" [level=3] [ref=e10]
+      - generic [ref=e11]:
+        - 'generic "Tier: D" [ref=e12]': D
+        - generic [ref=e13]: Pelaje
+      - list [ref=e15]:
+        - listitem [ref=e16]:
+          - generic [ref=e17]: "PV: 175"
+          - progressbar "PV" [ref=e18]
+        - listitem [ref=e19]:
+          - generic [ref=e20]: "Ataque: 40"
+          - progressbar "Ataque" [ref=e21]
+        - listitem [ref=e22]:
+          - generic [ref=e23]: "Velocidad: 18"
+          - progressbar "Velocidad" [ref=e24]
+        - listitem [ref=e25]:
+          - generic [ref=e26]: "Probabilidad de acierto: 81%"
+          - progressbar "Probabilidad de acierto" [ref=e27]
+    - region [ref=e28]:
+      - heading "Recetas de fusión" [level=3] [ref=e29]
+      - paragraph [ref=e30]: No hay recetas de fusión disponibles para este monstruo.
+      - list
+    - region [ref=e31]:
+      - heading "Posibles fusiones" [level=3] [ref=e32]
+      - paragraph [ref=e33]: No hay resultados de fusión disponibles para este monstruo.
+      - list

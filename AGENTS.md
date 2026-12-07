@@ -86,7 +86,7 @@ No crear una lista enorme para una función sencilla. Para el impacto de desplie
 ## Idioma y localización
 
 - Usar inglés en código, identificadores, archivos, comentarios, commits, contratos de API, nombres de base de datos, logs y documentación técnica.
-- Excepciones: este `AGENTS.md` está en español; `spec.md` puede estar en español o inglés. Conservar el idioma de las especificaciones al editarlas.
+- Excepciones: este `AGENTS.md` está en español; los nuevos `spec.md` y `plan.md` se redactan en español. Conservar el idioma de los documentos existentes al editarlos, salvo que el usuario solicite traducirlos.
 - La aplicación debe ofrecer inglés y español, elegir inicialmente según las preferencias del navegador y usar inglés si ninguna es compatible. Permitir el cambio manual.
 - No incrustar textos para jugadores en componentes React: usar claves en inglés y mantener ambas traducciones.
 - Documentar las decisiones de localización en `project.md`.

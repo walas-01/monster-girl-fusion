@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
-import { openDatabase, resolveDatabasePath } from '../src/database.ts';
-import { migrations, runMigrations } from '../src/migrations.ts';
-import type { Migration } from '../src/migrations.ts';
+import { openDatabase, resolveDatabasePath } from '../src/database/database.ts';
+import { migrations, runMigrations } from '../src/database/migrations.ts';
+import type { Migration } from '../src/database/migrations.ts';
 
 function temporaryDirectory(context: TestContext) {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'monster-database-')));
@@ -30,17 +30,17 @@ async function databaseFixture(context: TestContext) {
   // Copied modules keep even a broken storage guard away from developer files.
   const directory = temporaryDirectory(context);
 
-  mkdirSync(join(directory, 'src'));
+  mkdirSync(join(directory, 'src', 'database'), { recursive: true });
   mkdirSync(join(directory, 'node_modules'));
   writeFileSync(join(directory, 'package.json'), '{ "type": "module" }');
-  copyFileSync(new URL('../src/database.ts', import.meta.url), join(directory, 'src', 'database.ts'));
+  copyFileSync(new URL('../src/database/database.ts', import.meta.url), join(directory, 'src', 'database', 'database.ts'));
   linkDirectory(
     realpathSync(fileURLToPath(new URL('../node_modules/better-sqlite3', import.meta.url))),
     join(directory, 'node_modules', 'better-sqlite3'),
   );
 
-  const module: typeof import('../src/database.ts') = await import(
-    pathToFileURL(join(directory, 'src', 'database.ts')).href
+  const module: typeof import('../src/database/database.ts') = await import(
+    pathToFileURL(join(directory, 'src', 'database', 'database.ts')).href
   );
 
   return { directory, ...module };
@@ -113,14 +113,14 @@ test('opening the default path creates data only in the copied package', async (
 
 test('source and compiled modules resolve paths to the same copied package', async (context) => {
   const fixture = await databaseFixture(context);
-  const compiledSource = new URL('../dist/database.js', import.meta.url);
+  const compiledSource = new URL('../dist/database/database.js', import.meta.url);
 
   assert.ok(existsSync(compiledSource), 'Run npm run build before npm test.');
-  mkdirSync(join(fixture.directory, 'dist'));
-  copyFileSync(compiledSource, join(fixture.directory, 'dist', 'database.js'));
+  mkdirSync(join(fixture.directory, 'dist', 'database'), { recursive: true });
+  copyFileSync(compiledSource, join(fixture.directory, 'dist', 'database', 'database.js'));
 
-  const compiled: typeof import('../src/database.ts') = await import(
-    pathToFileURL(join(fixture.directory, 'dist', 'database.js')).href
+  const compiled: typeof import('../src/database/database.ts') = await import(
+    pathToFileURL(join(fixture.directory, 'dist', 'database', 'database.js')).href
   );
 
   for (const value of [undefined, 'custom.sqlite']) {
@@ -895,8 +895,8 @@ test('rejects invalid migration definitions before touching storage', (context) 
 test('compiled and source runners use identical schema and checksums', async (context) => {
   const database = migratedDatabase(context);
   const before = databaseSnapshot(database);
-  const compiled: typeof import('../src/migrations.ts') = await import(
-    new URL('../dist/migrations.js', import.meta.url).href
+  const compiled: typeof import('../src/database/migrations.ts') = await import(
+    new URL('../dist/database/migrations.js', import.meta.url).href
   );
 
   compiled.runMigrations(database);

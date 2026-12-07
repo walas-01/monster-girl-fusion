@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
-const backendDirectory = fileURLToPath(new URL('../', import.meta.url));
+const backendDirectory = fileURLToPath(new URL('../../', import.meta.url));
 
 function isInsideDirectory(path: string, directory: string) {
   const relativePath = relative(directory, path);
