@@ -4,6 +4,7 @@ import { getInitialLanguage, saveLanguage, translations } from './i18n.ts'
 
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { Home } from './pages/Home.tsx'
+import { Fusion } from './pages/Fusion.tsx'
 import { Login } from './pages/Login.tsx'
 import { GameLayout } from './GameLayout.tsx'
 import { ApiError, completeUsername, getSession, signInWithGoogle, signOut } from './api.ts'
@@ -177,6 +178,10 @@ export function App(): JSX.Element {
   const checking = sessionCheck === null
     || sessionCheck.locationKey !== location.key
     || sessionCheck.attempt !== sessionAttempt
+  const keepGameLayout = checking && sessionCheck?.status === 'ready'
+    && sessionCheck.session.status === 'authenticated'
+    && sessionCheck.attempt === sessionAttempt
+    && (location.pathname === '/' || location.pathname === '/fusion')
 
   const languageControl = (
     <div className="flex justify-between flex-wrap items-center gap-3 w-full">
@@ -196,9 +201,9 @@ export function App(): JSX.Element {
     routeContent = <p role="status" className="text-base leading-relaxed text-slate-300">{text.usernameSubmitting}</p>
   } else if (signingIn === location.key) {
     routeContent = <p role="status" className="text-base leading-relaxed text-slate-300">{text.signingIn}</p>
-  } else if (checking) {
+  } else if (checking && !keepGameLayout) {
     routeContent = <p role="status" className="text-base leading-relaxed text-slate-300">{text.checkingSession}</p>
-  } else if (sessionCheck.status === 'error') {
+  } else if (!sessionCheck || sessionCheck.status === 'error') {
     routeContent = (
       <div className="space-y-3">
         <p role="alert" className="text-base leading-relaxed text-slate-300">{text.sessionError}</p>
@@ -207,14 +212,18 @@ export function App(): JSX.Element {
     )
   } else {
     const session = sessionCheck.session
-    gameHome = session.status === 'authenticated' && location.pathname === '/'
+    gameHome = session.status === 'authenticated' && (location.pathname === '/' || location.pathname === '/fusion')
     routeContent = (
       <Routes>
         {session.status === 'authenticated' ? (
-          <Route element={<GameLayout key={session.user.id} userId={session.user.id} username={session.user.username} language={language} languageControl={languageControl} onSignOut={handleSignOut} signOutFailed={signOutFailed === location.key} onSessionChanged={retrySession} />}>
+          <Route element={<GameLayout key={session.user.id} userId={session.user.id} username={session.user.username} language={language} languageControl={languageControl} onSignOut={handleSignOut} signOutFailed={signOutFailed === location.key} onSessionChanged={retrySession} checkingRoute={checking} />}>
             <Route path="/" element={<Home key={session.user.id} userId={session.user.id} language={language} onSessionChanged={retrySession} />} />
+            <Route path="/fusion" element={<Fusion key={session.user.id} userId={session.user.id} language={language} onSessionChanged={retrySession} />} />
           </Route>
-        ) : <Route path="/" element={<Navigate to="/login" replace />} />}
+        ) : <>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/fusion" element={<Navigate to="/login" replace />} />
+        </>}
 
         <Route path="/login" element={session.status === 'authenticated' ? 
           <Navigate to="/" replace /> :

@@ -1,0 +1,10 @@
+- main [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - heading "MonsterFusion" [level=1] [ref=e6]
+      - status [ref=e7]: Checking your session...
+    - generic [ref=e8]:
+      - generic [ref=e9]: Language
+      - combobox "Language" [ref=e10]:
+        - option "English" [selected]
+        - option "Español"

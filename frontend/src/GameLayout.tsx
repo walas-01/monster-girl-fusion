@@ -1,14 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JSX, KeyboardEvent } from 'react'
-import { Outlet } from 'react-router'
-import { ApiError, getPlayerSummary, getSession } from './api.ts'
-import type { PlayerSummary } from './api.ts'
+import { Link, Outlet, useLocation } from 'react-router'
+import { ApiError, fuseMonsters, getPlayerMonsters, getPlayerSummary, getSession } from './api.ts'
+import type { PlayerMonster, PlayerSummary } from './api.ts'
 import { translations } from './i18n.ts'
 import type { Language } from './i18n.ts'
 
 type SummaryCheck =
   | { attempt: number; status: 'error' }
   | { attempt: number; status: 'ready'; summary: PlayerSummary }
+
+type FusionMessage = { kind: 'success'; monster: PlayerMonster } | { kind: 'no_recipe' | 'uncertain' | 'error' | 'stale' }
+type Recovery = { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; monsters: PlayerMonster[]; summary: PlayerSummary }
+export type FusionContext = {
+  busy: boolean
+  recovery: Recovery
+  message: FusionMessage | null
+  fuse: (first: string, second: string) => void
+  retryRecovery: () => void
+  dismissMessage: () => void
+}
 
 type GameLayoutProps = {
   userId: string
@@ -18,15 +29,88 @@ type GameLayoutProps = {
   onSignOut: () => void
   signOutFailed: boolean
   onSessionChanged: () => void
+  checkingRoute: boolean
 }
 
-export function GameLayout({ userId, username, language, languageControl, onSignOut, signOutFailed, onSessionChanged }: GameLayoutProps): JSX.Element {
+export function GameLayout({ userId, username, language, languageControl, onSignOut, signOutFailed, onSessionChanged, checkingRoute }: GameLayoutProps): JSX.Element {
   const text = translations[language]
+  const location = useLocation()
   const [summaryAttempt, setSummaryAttempt] = useState(0)
   const [summaryCheck, setSummaryCheck] = useState<SummaryCheck | null>(null)
   const userDialogRef = useRef<HTMLDialogElement>(null)
   const userButtonRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const [fusionBusy, setFusionBusy] = useState(false)
+  const [fusionMessage, setFusionMessage] = useState<FusionMessage | null>(null)
+  const [recovery, setRecovery] = useState<Recovery>({ status: 'idle' })
+  const fusionLock = useRef(false)
+  const active = useRef(true)
+
+  useEffect((): (() => void) => {
+    active.current = true
+    return (): void => { active.current = false }
+  }, [])
+
+  async function recoverFusion(): Promise<void> {
+    if (fusionLock.current) return
+    fusionLock.current = true
+    setRecovery({ status: 'loading' })
+    try {
+      const [monsters, updatedSummary] = await Promise.all([getPlayerMonsters(), getPlayerSummary()])
+      if (active.current) setRecovery({ status: 'ready', monsters, summary: updatedSummary })
+    } catch (error) {
+      if (!active.current) return
+      if (error instanceof ApiError && error.status === 401) {
+        try {
+          const session = await getSession()
+          if (!active.current) return
+          if (session.status !== 'authenticated' || session.user.id !== userId) {
+            onSessionChanged()
+            return
+          }
+        } catch {
+          // A failed session check does not prove logout.
+        }
+      }
+      if (active.current) setRecovery({ status: 'error' })
+    } finally {
+      fusionLock.current = false
+    }
+  }
+
+  async function startFusion(first: string, second: string): Promise<void> {
+    if (fusionLock.current || recovery.status === 'loading' || recovery.status === 'error') return
+    fusionLock.current = true
+    setFusionBusy(true)
+    let shouldRecover = false
+    try {
+      const result = await fuseMonsters(first, second)
+      if (!active.current) return
+      if (result.outcome === 'success') {
+        setFusionMessage({ kind: 'success', monster: result.monster })
+        shouldRecover = true
+      } else {
+        setFusionMessage({ kind: 'no_recipe' })
+      }
+    } catch (error) {
+      if (!active.current) return
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionChanged()
+      } else if (error instanceof ApiError && ((error.status === 400 && error.code === 'INVALID_INPUT') || (error.status === 403 && ['ORIGIN_REJECTED', 'INVALID_CSRF_TOKEN'].includes(error.code)) || (error.status === 404 && error.code === 'NOT_FOUND'))) {
+        setFusionMessage({ kind: error.status === 404 ? 'stale' : 'error' })
+        if (error.status === 404) shouldRecover = true
+      } else {
+        setFusionMessage({ kind: 'uncertain' })
+        shouldRecover = true
+      }
+    } finally {
+      fusionLock.current = false
+      if (active.current) {
+        setFusionBusy(false)
+        if (shouldRecover) void recoverFusion()
+      }
+    }
+  }
 
   function openUserMenu(): void {
     userDialogRef.current?.showModal()
@@ -93,18 +177,29 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   }
 
   const checking = summaryCheck === null || summaryCheck.attempt !== summaryAttempt
-  const summary = !checking && summaryCheck.status === 'ready' ? summaryCheck.summary : null
+  let summary = !checking && summaryCheck.status === 'ready' ? summaryCheck.summary : null
+  if (recovery.status === 'loading' || recovery.status === 'error') summary = null
+  if (recovery.status === 'ready') summary = recovery.summary
   const resources = [
     { label: text.crystals, icon: '/icons/crystal_icon.png', amount: summary?.resources.crystals },
     { label: text.mushrooms, icon: '/icons/mushroom_icon.png', amount: summary?.resources.mushrooms },
     { label: text.souls, icon: '/icons/souls_icon2.png', amount: summary?.resources.souls },
   ]
   const navigation = [
-    { label: text.home, icon: '/icons/home_icon.png', active: true },
-    { label: text.eggs, icon: '/icons/egg_page_icon.png', active: false },
-    { label: text.fusion, icon: '/icons/fusion_icon.png', active: false },
-    { label: text.expeditions, icon: '/icons/expedition_page_icon.png', active: false },
+    { label: text.home, icon: '/icons/home_icon.png', path: '/' },
+    { label: text.eggs, icon: '/icons/egg_page_icon.png', path: null },
+    { label: text.fusion, icon: '/icons/fusion_icon.png', path: '/fusion' },
+    { label: text.expeditions, icon: '/icons/expedition_page_icon.png', path: null },
   ]
+
+  let pageContent = <Outlet context={{ busy: fusionBusy, recovery, message: fusionMessage, fuse: (first: string, second: string): void => { void startFusion(first, second) }, retryRecovery: (): void => { void recoverFusion() }, dismissMessage: (): void => setFusionMessage(null) } satisfies FusionContext} />
+  if (checkingRoute) {
+    pageContent = <p role="status">{text.checkingSession}</p>
+  } else if (location.pathname !== '/fusion' && (fusionBusy || recovery.status === 'loading')) {
+    pageContent = <p role="status">{fusionBusy ? text.fusionWorking : text.fusionRecovering}</p>
+  } else if (location.pathname !== '/fusion' && recovery.status === 'error') {
+    pageContent = <div><p role="alert">{text.fusionRecoveryError}</p><button type="button" onClick={(): void => { void recoverFusion() }} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>
+  }
 
   return (
     <div className="flex h-svh flex-col bg-[#0d0f17] text-slate-100">
@@ -141,9 +236,9 @@ export function GameLayout({ userId, username, language, languageControl, onSign
         )}
       </header>
 
-      <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-4 pb-3 pt-4">
+      <main className={`mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col pb-3 pt-4 ${location.pathname === '/fusion' ? 'px-2' : 'px-4'}`}>
         {signOutFailed && <p role="alert" className="mt-2 text-slate-300">{text.signOutError}</p>}
-        <Outlet />
+        {pageContent}
       </main>
 
       <dialog ref={userDialogRef} onClose={restoreUserFocus} onKeyDown={keepFocusInUserMenu} aria-labelledby="user-menu-title" className="m-auto w-[calc(100%-3rem)] max-w-sm rounded-lg border border-purple-400 bg-[#180d20] p-5 text-slate-100 backdrop:bg-black/70">
@@ -160,12 +255,19 @@ export function GameLayout({ userId, username, language, languageControl, onSign
 
       <nav aria-label={text.navigation} className="z-10 shrink-0 rounded-t-xl border border-[#39374f] bg-[#1b1d2b] px-2 pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto grid max-w-5xl grid-cols-4">
-          {navigation.map((item: { label: string; icon: string; active: boolean }): JSX.Element => (
+          {navigation.map((item: { label: string; icon: string; path: string | null }): JSX.Element => (
             <li key={item.label} className="min-w-0 text-center">
-              <button type="button" disabled={!item.active} aria-current={item.active ? 'page' : undefined} className={`flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs ${item.active ? 'text-purple-300' : 'text-slate-500 opacity-60'}`}>
-                <img src={item.icon} alt="" className="h-7 w-7 object-contain" />
-                <span className="break-words">{item.label}</span>
-              </button>
+              {item.path ? (
+                <Link to={item.path} aria-current={location.pathname === item.path ? 'page' : undefined} className={`flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs ${location.pathname === item.path ? 'text-purple-300' : 'text-slate-300'}`}>
+                  <img src={item.icon} alt="" className="h-7 w-7 object-contain" />
+                  <span className="break-words">{item.label}</span>
+                </Link>
+              ) : (
+                <button type="button" disabled className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-slate-500 opacity-60">
+                  <img src={item.icon} alt="" className="h-7 w-7 object-contain" />
+                  <span className="break-words">{item.label}</span>
+                </button>
+              )}
             </li>
           ))}
         </ul>

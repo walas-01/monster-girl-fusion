@@ -89,7 +89,7 @@ A monster species is static catalog content. It defines:
 - A stable relative path or asset key for its frontend image
 - Whether and how the species is obtainable
 
-An owned monster is a distinct player-owned instance linked to a species. Monsters do not have experience or levels. Future hatched/fused acquisitions vary each stat independently by 20% below to 20% above its species base, then round up and persist integer stats. The random distribution and exact interpretation of post-rounding percentage boundaries remain acquisition-feature decisions; no rolling/acquisition code ships in foundation 006.
+An owned monster is a distinct player-owned instance linked to a species. Monsters do not have experience or levels. New acquisitions using shared monster creation independently choose HP, ATK and SPD uniformly among integers within ±20% of the base, and AIM uniformly among nonnegative integers within ±1 of the base. Existing instances are unchanged. Fusion uses this creation; future hatching should reuse it. The test-grant tool intentionally uses base stats.
 
 HP represents maximum combat HP. Current HP is temporary simulation state and is not persisted on the owned monster. Tired state is represented by a server timestamp so recovery does not depend on a running client timer.
 
@@ -325,6 +325,8 @@ Authentication code must remain separate from game logic. The application stores
 The frontend restores session state before showing sign-in controls and treats failed inspection as unknown, not anonymous. Its official Google button uses popup/callback sign-in without One Tap or automatic selection. Each deliberate login/logout gets a fresh CSRF token. Duplicate submissions and obsolete callbacks are guarded, and ambiguous mutation failures trigger a read-only session reconciliation rather than automatic mutation replay. Credentials/tokens are never persisted in browser storage or URLs. Following the approved readability refactor, `App.tsx` owns local session/pending/error state and explicit restore/sign-in/sign-out/username actions; page-only components live alongside it. The controller class, subscription hook, and separate page-only component/helper files were removed. HTTP requests and Google SDK integration remain separate purposeful modules; no language, dependency, backend, or storage change was introduced. Earlier headless Chrome checks used temporary storage and controlled Google dependencies; the refactor is checked through rendered-page/HTTP/proxy/build tests, not newly certified live Google sign-in.
 
 ## Localization
+
+The frontend maps the backend monster types `feather` and `feathers` to its internal type `wings`, displayed as “Wings” in English and “Alas” in Spanish. API and database values remain unchanged; the existing feather icon is reused.
 
 All player-facing text supports English and Spanish. Code, identifiers, logs, database names, and API contracts remain in English.
 

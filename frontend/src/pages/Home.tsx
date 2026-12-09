@@ -9,6 +9,7 @@ import { TypeTag } from '../components/TypeTag.tsx'
 import { TierTag } from '../components/TierTag.tsx'
 import { MonsterDetail } from '../components/home/MonsterDetail.tsx'
 import { MonsterImage } from '../components/MonsterImage.tsx'
+import { ListSection } from '../components/ListSection.tsx'
 
 type HomeProps = { userId: string; language: Language; onSessionChanged: () => void }
 type MonsterCheck = { attempt: number; status: 'error' } | { attempt: number; status: 'ready'; monsters: PlayerMonster[] }
@@ -126,7 +127,7 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
     const secondName = language === 'es' ? b.nameEs : b.nameEn
     return order || firstName.localeCompare(secondName, language) || a.id.localeCompare(b.id, 'en')
   })
-  const types: Record<string, string> = { normal: text.typeNormal, slime: text.typeSlime, fur: text.typeFur, feather: text.typeFeather, feathers: text.typeFeather, scales: text.typeScales, quills: text.typeQuills, synthetic: text.typeSynthetic }
+  const types: Record<string, string> = { normal: text.typeNormal, slime: text.typeSlime, fur: text.typeFur, wings: text.typeWings, scales: text.typeScales, quills: text.typeQuills, synthetic: text.typeSynthetic }
   const tiers = ['F', 'E', 'D', 'C', 'B', 'A', 'S']
   const detailPending = !detailCheck || detailCheck.userId !== userId || detailCheck.id !== selectedId || detailCheck.attempt !== detailAttempt
   let currentDetail: DetailCheck | { status: 'loading' } = { status: 'loading' }
@@ -146,25 +147,24 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-2 md:gap-4">
-    <section aria-labelledby="monsters-heading" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="monsters-heading" className="text-lg font-semibold">{text.myMonsters}</h1>
+    <ListSection title={text.myMonsters} headingId="monsters-heading" headingLevel="h1" icon="/icons/mon_icon1.png" sortControl={
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">{text.sortMonsters}</span>
-          <select value={sort} onChange={changeSort} className="min-h-11 rounded-lg border border-purple-400/40 bg-[#1b1d2b] px-2 text-slate-100">
+
+          <select value={sort} onChange={changeSort} className="rounded-sm text-xs text-center border border-purple-400/40 bg-[#1b1d2b] px-3 py-2 text-slate-300">
             <option value="tierAscending">{text.tierAscending}</option>
             <option value="tierDescending">{text.tierDescending}</option>
             <option value="type">{text.sortByType}</option>
           </select>
-        </label>
-      </div>
 
-      {checking && <p role="status">{text.loadingMonsters}</p>}
+        </label>
+      }>
+
       {!checking && check.status === 'error' && <div className="space-y-2"><p role="alert">{text.monstersError}</p><button type="button" onClick={(): void => setAttempt((previous: number): number => previous + 1)} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>}
       {!checking && check.status === 'ready' && monsters.length === 0 && <p>{text.noMonsters}</p>}
       {monsters.length > 0 && (
         <div tabIndex={0} aria-label={text.myMonsters} dir="rtl" className="min-h-0 flex-1 overflow-y-auto">
-          <ul dir="ltr" className="grid grid-cols-1 gap-2">
+          <ul dir="ltr" className="grid grid-cols-1 gap-2 px-5">
             {monsters.map((monster: PlayerMonster): JSX.Element => {
               const name = language === 'es' ? monster.nameEs : monster.nameEn
               const stats = [
@@ -176,22 +176,22 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
               return (
 
                 <li key={monster.id} className="min-w-0">
-                  <button type="button" onClick={(event: MouseEvent<HTMLButtonElement>): void => { selectedButtonRef.current = event.currentTarget; setSelectedId(monster.id); setDetailAttempt((previous: number): number => previous + 1) }} aria-pressed={selectedId === monster.id} className="flex w-full min-w-0 items-center overflow-hidden rounded-lg border border-[#39374f] bg-[#171925] text-left">
-                  <MonsterImage src={monster.imagePath} alt="" className="h-20 w-20 shrink-0 object-cover" />
+                  <button type="button" onClick={(event: MouseEvent<HTMLButtonElement>): void => { selectedButtonRef.current = event.currentTarget; setSelectedId(monster.id); setDetailAttempt((previous: number): number => previous + 1) }} aria-pressed={selectedId === monster.id} className={`tier-${tiers[monster.tier]} flex w-full min-w-0 items-center overflow-hidden rounded-lg border border-[#39374f] border-l-3 border-l-[var(--tier-color,#94a3b8)] bg-[#171925] text-left`}>
+                    <MonsterImage src={monster.imagePath} alt="" className="h-20 w-20 shrink-0 object-cover" />
 
-                  <div className="min-w-0 flex-1 px-2 py-1">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-slate-600 pb-1">
-                      <span className="min-w-0 flex-1 break-words text-sm">{name}</span>
-                      <TierTag tier={tiers[monster.tier]} ></TierTag>
-                      <TypeTag type={monster.type} label={Object.hasOwn(types, monster.type) ? types[monster.type] : monster.type}></TypeTag>
+                    <div className="min-w-0 flex-1 px-2 py-1">
+                      <div className="flex flex-wrap items-center gap-2 border-b border-slate-600 pb-1">
+                        <span className="min-w-0 flex-1 break-words text-xs">{name}</span>
+                        <TierTag tier={tiers[monster.tier]} ></TierTag>
+                        <TypeTag type={monster.type} label={Object.hasOwn(types, monster.type) ? types[monster.type] : monster.type} textVisible={true}></TypeTag>
+                      </div>
+                      
+                      <div className="flex flex-wrap justify-between gap-x-1 gap-y-1 pt-1">
+                        {stats.map((stat: { label: string; icon: string; value: number | string }): JSX.Element =>  <span key={stat.label} aria-label={`${stat.label}: ${stat.value}`} className="flex items-center gap-1 text-xs"><img src={stat.icon} alt="" className="h-4 w-4 object-contain" />{stat.value}</span>)}
+                      </div>
                     </div>
-                    
-                    <div className="flex flex-wrap justify-between gap-x-1 gap-y-1 pt-1">
-                      {stats.map((stat: { label: string; icon: string; value: number | string }): JSX.Element =>  <span key={stat.label} aria-label={`${stat.label}: ${stat.value}`} className="flex items-center gap-1 text-xs"><img src={stat.icon} alt="" className="h-4 w-4 object-contain" />{stat.value}</span>)}
-                    </div>
-                  </div>
 
-                  <img src="/icons/icon_arrow.png" alt="" className="mx-1 h-5 w-2" />
+                    <img src="/icons/icon_arrow.png" alt="" className="mx-1 h-5 w-2" />
                   </button>
                 </li>
                 
@@ -200,10 +200,10 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
           </ul>
         </div>
       )}
-    </section>
+    </ListSection>
     {desktop && <aside aria-label={text.monsterDetails} aria-busy={Boolean(selectedId) && detailPending} tabIndex={0} className="min-h-0 min-w-0 overflow-y-auto"><MonsterDetail state={selectedId ? currentDetail : { status: 'empty' }} language={language} onRetry={retryDetail} onBack={closeDetail} /></aside>}
     {!desktop && selectedId && (
-      <dialog ref={dialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); closeDetail() }} aria-labelledby="monster-details-heading" className="monster-detail-dialog m-0 h-[100svh] max-h-none w-full max-w-none overflow-y-auto border-0 bg-[#0d0f17] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-slate-100 backdrop:bg-black/70">
+      <dialog ref={dialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); closeDetail() }} aria-labelledby="monster-details-heading" className="monster-detail-dialog m-0 h-[100svh] max-h-none w-full max-w-none border-0 bg-[#0d0f17] px-1 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-slate-100 backdrop:bg-black/70">
         <MonsterDetail state={currentDetail} language={language} onRetry={retryDetail} onBack={closeDetail} />
       </dialog>
     )}

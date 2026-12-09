@@ -1,0 +1,9 @@
+[     338ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5207/node_modules/.vite/deps/react-dom_client.js?v=95b825b5:15801
+[     400ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://127.0.0.1:5207/api/auth/session:0
+[     401ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://127.0.0.1:5207/api/auth/session:0
+[   16287ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5207/node_modules/.vite/deps/react-dom_client.js?v=95b825b5:15801
+[   34666ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5207/node_modules/.vite/deps/react-dom_client.js?v=95b825b5:15801
+[   71185ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5207/node_modules/.vite/deps/react-dom_client.js?v=95b825b5:15801
+[   71232ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://127.0.0.1:5207/api/player/monsters:0
+[   80308ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5207/node_modules/.vite/deps/react-dom_client.js?v=95b825b5:15801
+[   89577ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5207/node_modules/.vite/deps/react-dom_client.js?v=95b825b5:15801

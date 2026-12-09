@@ -100,6 +100,7 @@ No crear una lista enorme para una función sencilla. Para el impacto de desplie
 5. Ejecutar las comprobaciones pertinentes, revisar las diferencias e informar resultados y limitaciones.
 6. Actualizar documentación afectada y, si existen, especificación y plan. No crearlos solo para registrar un ajuste menor.
 7. Tras trabajo significativo, actualizar `MEMORY.md` con un resumen breve y factual.
+8. Al terminar un lote, recordar al usuario que revise los cambios y considere crear un commit de Git. No crear el commit sin que lo solicite.
 
 Si el usuario pide solo conversación, documentación o planificación, no modificar código de la aplicación.
 

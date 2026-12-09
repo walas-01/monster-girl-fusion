@@ -14,6 +14,7 @@ import { createAuthRouter } from '../src/routes/auth.ts';
 import { createPlayerRouter } from '../src/routes/player.ts';
 import { createMonsterRouter } from '../src/routes/monsters.ts';
 import { createSessionMiddleware } from '../src/session-middleware.ts';
+import { createMonster } from '../src/services/monsters.ts';
 
 const firstId = '00000000-0000-4000-8000-000000000001';
 const secondId = '00000000-0000-4000-8000-000000000002';
@@ -32,7 +33,7 @@ async function fixture(context: TestContext, production = false) {
   const sharedSession = createSessionMiddleware(database, settings);
   const auth = createAuthRouter(database, settings, sharedSession);
   const player = createPlayerRouter(database, sharedSession);
-  const monsters = createMonsterRouter(database, sharedSession);
+  const monsters = createMonsterRouter(database, sharedSession, settings);
 
   // Test-only session setup; the application exposes no such endpoint.
   auth.post('/test-session/:kind', (req, res, next) => {
@@ -316,4 +317,169 @@ test('production summary requires HTTPS and accepts explicitly trusted proxy', a
   assert.equal(plain.status, 403);
   const secure = await f.request('/api/player/summary', cookie);
   assert.equal(secure.status, 200);
+});
+
+const fusionFirst = '00000000-0000-4000-8000-000000000011';
+const fusionSecond = '00000000-0000-4000-8000-000000000012';
+const fusionExtra = '00000000-0000-4000-8000-000000000013';
+
+async function fusionFixture(context: TestContext) {
+  const f = await fixture(context);
+  f.addUser(firstId, 'First', 3, 4, 5);
+  f.addUser(secondId, 'Second', 0, 0, 0);
+  const insertSpecies = f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const id of ['alpha', 'beta', 'result']) {
+    insertSpecies.run(id, 1, 'normal', null, 40, 10, 5, 0, `/${id}.png`, id, `${id}-es`);
+  }
+  const insertMonster = f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  insertMonster.run(fusionFirst, firstId, 'alpha', 41, 2, 3, 4, Date.now() + 600000, 1);
+  insertMonster.run(fusionSecond, firstId, 'beta', 42, 2, 3, 4, 0, 1);
+  insertMonster.run(fusionExtra, secondId, 'beta', 43, 2, 3, 4, 0, 1);
+  f.database.prepare('INSERT INTO monster_recipes VALUES (?, ?, ?)').run('alpha', 'beta', 'result');
+  const cookie = await f.sessionCookie('first');
+  const csrfResponse = await f.request('/api/auth/csrf', cookie);
+  const { csrfToken } = await csrfResponse.json() as { csrfToken: string };
+  async function fuse(body: unknown, options: { cookie?: string; origin?: string; csrf?: string; raw?: string; contentType?: string } = {}) {
+    return fetch(f.base + '/api/monsters/fusions', {
+      method: 'POST',
+      headers: {
+        Cookie: options.cookie ?? cookie,
+        Origin: options.origin ?? 'http://localhost:5173',
+        'X-CSRF-Token': options.csrf ?? csrfToken,
+        'Content-Type': options.contentType ?? 'application/json',
+        Connection: 'close',
+      },
+      body: options.raw ?? JSON.stringify(body),
+    });
+  }
+  return { ...f, cookie, csrfToken, fuse };
+}
+
+test('new monster stats use independent uniform integer intervals including small bases and AIM zero', async context => {
+  const f = await fusionFixture(context);
+  f.database.prepare('UPDATE monster_species SET base_hp = 10, base_atk = 20, base_spd = 3, base_aim = 3 WHERE id = ?').run('result');
+  const before = f.database.prepare('SELECT * FROM monsters WHERE id = ?').get(fusionFirst);
+  let randomValues: number[] = [];
+  context.mock.method(Math, 'random', () => {
+    const value = randomValues.shift();
+    assert.notEqual(value, undefined);
+    return value;
+  });
+  for (let index = 0; index < 5; index++) {
+    randomValues = [(index + 0.5) / 5, index === 0 ? 0 : 0.999999, 0.999999, (index % 3 + 0.5) / 3];
+    const monster = createMonster(f.database, firstId, 'result');
+    assert.equal(monster.maxHp, 8 + index);
+    assert.equal(monster.atk, index === 0 ? 16 : 24);
+    assert.equal(monster.spd, 3);
+    assert.equal(monster.aim, 2 + index % 3);
+    assert.equal(randomValues.length, 0);
+  }
+  f.database.prepare('UPDATE monster_species SET base_aim = 0 WHERE id = ?').run('result');
+  for (const [random, expected] of [[0, 0], [0.999999, 1]]) {
+    randomValues = [0, 0, 0, random];
+    assert.equal(createMonster(f.database, firstId, 'result').aim, expected);
+  }
+  f.database.prepare('UPDATE monster_species SET base_spd = 5 WHERE id = ?').run('result');
+  for (const [random, expected] of [[0, 4], [0.999999, 6]]) {
+    randomValues = [0, 0, random, 0];
+    assert.equal(createMonster(f.database, firstId, 'result').spd, expected);
+  }
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters WHERE id = ?').get(fusionFirst), before);
+});
+
+test('fusion uses owned instances and independent rolled stats, with inverse parent order and tired monster', async context => {
+  const f = await fusionFixture(context);
+  const randomValues = [0, 0.5, 0.999999, 0.25];
+  context.mock.method(Math, 'random', () => {
+    const value = randomValues.shift();
+    assert.notEqual(value, undefined);
+    return value;
+  });
+  const response = await f.fuse({ firstMonsterId: fusionSecond, secondMonsterId: fusionFirst });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const result = await response.json() as { outcome: string; monster: { id: string; speciesId: string; maxHp: number; atk: number; spd: number; aim: number } };
+  assert.equal(result.outcome, 'success');
+  assert.deepEqual([result.monster.speciesId, result.monster.maxHp, result.monster.atk, result.monster.spd, result.monster.aim], ['result', 32, 10, 6, 0]);
+  assert.deepEqual(f.database.prepare('SELECT id, user_id, species_id, max_hp, atk, spd, aim, tired_until FROM monsters WHERE user_id = ?').all(firstId), [
+    { id: result.monster.id, user_id: firstId, species_id: 'result', max_hp: 32, atk: 10, spd: 6, aim: 0, tired_until: 0 },
+  ]);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(secondId), 1);
+  assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 });
+  assert.equal(f.database.prepare('SELECT starters_granted_at FROM player_progress WHERE user_id = ?').pluck().get(firstId), null);
+  assert.equal((await f.fuse({ firstMonsterId: fusionFirst, secondMonsterId: fusionSecond })).status, 404);
+});
+
+test('fusion rejects invalid ownership, same species and nonexistent recipe without changes', async context => {
+  const f = await fusionFixture(context);
+  const original = f.database.prepare('SELECT * FROM monsters ORDER BY id').all();
+  assert.equal((await f.fuse({ firstMonsterId: fusionFirst, secondMonsterId: fusionExtra })).status, 404);
+  assert.equal((await f.fuse({ firstMonsterId: fusionFirst, secondMonsterId: '00000000-0000-4000-8000-000000000099' })).status, 404);
+  assert.equal((await f.fuse({ firstMonsterId: fusionFirst, secondMonsterId: fusionFirst })).status, 400);
+  f.database.prepare('UPDATE monsters SET species_id = ? WHERE id = ?').run('alpha', fusionSecond);
+  assert.equal((await f.fuse({ firstMonsterId: fusionFirst, secondMonsterId: fusionSecond })).status, 400);
+  f.database.prepare('UPDATE monsters SET species_id = ? WHERE id = ?').run('beta', fusionSecond);
+  f.database.prepare('DELETE FROM monster_recipes').run();
+  const noRecipe = await f.fuse({ firstMonsterId: fusionFirst, secondMonsterId: fusionSecond });
+  assert.equal(noRecipe.status, 200);
+  assert.deepEqual(await noRecipe.json(), { outcome: 'no_recipe' });
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters ORDER BY id').all(), original);
+});
+
+test('fusion requires origin, CSRF, authenticated session and valid bounded JSON', async context => {
+  const f = await fusionFixture(context);
+  const body = { firstMonsterId: fusionFirst, secondMonsterId: fusionSecond };
+  const before = f.database.prepare('SELECT * FROM monsters ORDER BY id').all();
+  assert.equal((await f.fuse(body, { cookie: '' })).status, 401);
+  assert.equal((await f.fuse(body, { origin: '' })).status, 403);
+  assert.equal((await f.fuse(body, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await f.fuse(body, { csrf: 'invalid' })).status, 403);
+  assert.equal((await f.fuse(body, { contentType: 'text/plain' })).status, 415);
+  assert.equal((await f.fuse(body, { raw: '{' })).status, 400);
+  assert.equal((await f.fuse({ ...body, firstMonsterId: 'invalid' })).status, 400);
+  assert.equal((await f.fuse(body, { raw: JSON.stringify({ ...body, extra: 'x' }) })).status, 400);
+  assert.equal((await f.fuse(body, { raw: JSON.stringify({ ...body, extra: 'x'.repeat(17000) }) })).status, 413);
+  const pending = await f.sessionCookie('pending');
+  const pendingCsrf = await (await f.request('/api/auth/csrf', pending)).json() as { csrfToken: string };
+  assert.equal((await f.fuse(body, { cookie: pending, csrf: pendingCsrf.csrfToken })).status, 401);
+  f.database.prepare('UPDATE sessions SET expires_at = 1').run();
+  const expired = await f.fuse(body);
+  assert.equal(expired.status, 401);
+  assert.equal(expired.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters ORDER BY id').all(), before);
+});
+
+test('fusion rolls back on delete, insert and out-of-range statistic failures', async context => {
+  const f = await fusionFixture(context);
+  const before = f.database.prepare('SELECT * FROM monsters ORDER BY id').all();
+  const body = { firstMonsterId: fusionFirst, secondMonsterId: fusionSecond };
+  for (const trigger of [
+    `CREATE TRIGGER fail_fusion BEFORE DELETE ON monsters WHEN OLD.id = '${fusionFirst}' BEGIN SELECT RAISE(ABORT, 'private failure'); END`,
+    `CREATE TRIGGER fail_fusion BEFORE DELETE ON monsters WHEN OLD.id = '${fusionSecond}' BEGIN SELECT RAISE(ABORT, 'private failure'); END`,
+    "CREATE TRIGGER fail_fusion BEFORE INSERT ON monsters BEGIN SELECT RAISE(ABORT, 'private failure'); END",
+  ]) {
+    f.database.exec(trigger);
+    const response = await f.fuse(body);
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } });
+    assert.deepEqual(f.database.prepare('SELECT * FROM monsters ORDER BY id').all(), before);
+    f.database.exec('DROP TRIGGER fail_fusion');
+  }
+  f.database.prepare('UPDATE monster_species SET base_hp = ? WHERE id = ?').run(Number.MAX_SAFE_INTEGER, 'result');
+  context.mock.method(Math, 'random', () => 0.999999);
+  assert.equal((await f.fuse(body)).status, 500);
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters ORDER BY id').all(), before);
+  f.database.prepare('UPDATE monster_species SET base_hp = 40, base_aim = ? WHERE id = ?').run(Number.MAX_SAFE_INTEGER, 'result');
+  assert.equal((await f.fuse(body)).status, 500);
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters ORDER BY id').all(), before);
+});
+
+test('simultaneous fusion requests for the same pair create only one result', async context => {
+  const f = await fusionFixture(context);
+  const body = { firstMonsterId: fusionFirst, secondMonsterId: fusionSecond };
+  const responses = await Promise.all([f.fuse(body), f.fuse(body)]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 404]);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(firstId), 1);
+  assert.equal(f.database.prepare('SELECT species_id FROM monsters WHERE user_id = ?').pluck().get(firstId), 'result');
 });

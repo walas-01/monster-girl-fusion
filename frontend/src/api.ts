@@ -44,6 +44,11 @@ function isPlayerMonster(value: unknown): value is PlayerMonster {
   return typeof item.imagePath === 'string' && item.imagePath.startsWith('/') && !item.imagePath.startsWith('//')
 }
 
+function frontendMonsterType(type: string): string {
+  if (type === 'feather' || type === 'feathers') return 'wings'
+  return type
+}
+
 export async function getPlayerMonsters(signal?: AbortSignal): Promise<PlayerMonster[]> {
   const response = await fetch('/api/player/monsters', { method: 'GET', signal })
   await requireSuccessfulResponse(response)
@@ -51,7 +56,29 @@ export async function getPlayerMonsters(signal?: AbortSignal): Promise<PlayerMon
   if (!data || typeof data !== 'object' || !('monsters' in data) || !Array.isArray(data.monsters) || !data.monsters.every(isPlayerMonster)) {
     throw new Error('Invalid monster list response')
   }
-  return data.monsters
+  return data.monsters.map((monster: PlayerMonster): PlayerMonster => ({ ...monster, type: frontendMonsterType(monster.type) }))
+}
+
+export type FusionResult = { outcome: 'no_recipe' } | { outcome: 'success'; monster: PlayerMonster }
+
+export async function fuseMonsters(firstMonsterId: string, secondMonsterId: string, signal?: AbortSignal): Promise<FusionResult> {
+  const csrfToken = await getCsrfToken(signal)
+  signal?.throwIfAborted()
+  const response = await fetch('/api/monsters/fusions', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ firstMonsterId, secondMonsterId }),
+  })
+  await requireSuccessfulResponse(response)
+  const data: unknown = await response.json()
+  if (data && typeof data === 'object' && 'outcome' in data) {
+    if (data.outcome === 'no_recipe') return { outcome: 'no_recipe' }
+    if (data.outcome === 'success' && 'monster' in data && isPlayerMonster(data.monster)) {
+      return { outcome: 'success', monster: { ...data.monster, type: frontendMonsterType(data.monster.type) } }
+    }
+  }
+  throw new Error('Invalid fusion response')
 }
 
 // Monster details and recipe data
@@ -96,7 +123,17 @@ export async function getMonsterDetail(id: string, signal?: AbortSignal): Promis
     throw new Error('Invalid monster detail response')
   }
   if (data.monster.id !== id) throw new Error('Invalid monster detail response')
-  return data as MonsterDetailData
+  const detail = data as MonsterDetailData
+  return {
+    monster: { ...detail.monster, type: frontendMonsterType(detail.monster.type) },
+    obtainedFrom: detail.obtainedFrom.map((recipe: MonsterDetailData['obtainedFrom'][number]): MonsterDetailData['obtainedFrom'][number] => ({
+      parent1: { ...recipe.parent1, type: frontendMonsterType(recipe.parent1.type) },
+      parent2: { ...recipe.parent2, type: frontendMonsterType(recipe.parent2.type) },
+    })),
+    canFuseInto: detail.canFuseInto.map((recipe: MonsterDetailData['canFuseInto'][number]): MonsterDetailData['canFuseInto'][number] => ({
+      result: { ...recipe.result, type: frontendMonsterType(recipe.result.type) },
+    })),
+  }
 }
 
 function isPlayerSummary(value: unknown): value is PlayerSummary {

@@ -3,75 +3,92 @@ import type { JSX } from "react/jsx-runtime";
 type MonsterType =
   | "fur"
   | "quills"
-  | "feathers"
+  | "wings"
   | "synthetic"
   | "normal"
   | "slime"
-  | "scales";
+  | "scales"
+  | "unknown";
 
 type TagConfig = {
   textColor:string;
   borderColor:string;
+  iconColor:string;
   bgColor: string;
   icon: string;
 };
 
 const monsterTagConfig: Record<MonsterType, TagConfig> = {
   fur: {
-    textColor: "text-orange-300",
+    textColor: "text-orange-400",
     borderColor: "border-orange-800",
-    bgColor: "bg-orange-950",
+    iconColor: "bg-orange-400",
+    bgColor: "",
     icon: "/icons/icon_type_fur.png",
   },
   quills: {
-    textColor: "text-lime-300",
+    textColor: "text-lime-400",
     borderColor: "border-lime-700",
-    bgColor: "bg-lime-950",
+    iconColor: "bg-lime-400",
+    bgColor: "",
     icon: "/icons/icon_type_quills.png",
   },
-  feathers: {
+  wings: {
     textColor: "text-sky-200",
     borderColor: "border-sky-500",
-    bgColor: "bg-sky-750",
+    iconColor: "bg-sky-500",
+    bgColor: "",
     icon: "/icons/icon_type_feather.png",
   },
   synthetic: {
     textColor: "",
-    borderColor: "orange-600",
+    borderColor: "border-orange-600",
+    iconColor: "bg-orange-600",
     bgColor: "bg-gray-700",
     icon: "/icons/icon_type_synthetic.png",
   },
   normal: {
     textColor: "text-slate-300",
     borderColor: "border-slate-500",
-    bgColor: "bg-slate-800",
+    iconColor: "bg-slate-300",
+    bgColor: "",
     icon: "/icons/icon_type_normal.png",
   },
   slime: {
-    textColor: "text-pink-200",
+    textColor: "text-pink-300",
     borderColor: "border-pink-700",
-    bgColor: "bg-pink-950",
+    iconColor: "bg-pink-400",
+    bgColor: "",
     icon: "/icons/icon_type_slime.png",
   },
   scales: {
-    textColor: "text-teal-200",
+    textColor: "text-teal-300",
     borderColor: "border-teal-600",
-    bgColor: "bg-teal-950",
+    iconColor: "bg-teal-600",
+    bgColor: "",
     icon: "/icons/icon_type_scales.png",
+  },
+  unknown: {
+    textColor: "text-slate-300",
+    borderColor: "border-slate-500",
+    iconColor: "bg-slate-500",
+    bgColor: "",
+    icon: "/icons/icon_type_normal.png",
   },
 };
 
-export function TypeTag({ type, label }: { type: string; label: string }): JSX.Element {
+export function TypeTag({ type, label,textVisible }: { type: string; label: string, textVisible: boolean }): JSX.Element {
   if (!Object.hasOwn(monsterTagConfig, type)) {
     return <span>{label}</span>;
   }
 
-  const { textColor,borderColor,bgColor, icon } = monsterTagConfig[type as MonsterType];
+  const { textColor,borderColor,iconColor,bgColor, icon } = monsterTagConfig[type as MonsterType];
 
   return (
-    <div className={`${bgColor} ${textColor} ${borderColor} border text-xs flex items-center gap-1 rounded-full px-2 py-1 `}>
-      <img src={icon} alt="" className="size-3"/>
-      <span className="capitalize">{label}</span>
+    <div className={`${bgColor} ${textColor} ${borderColor} border-2 text-xs flex items-center gap-1 rounded-full px-2 py-1 `}>
+      <span aria-hidden="true" className={`${iconColor} shrink-0 ${textVisible ? 'size-4' : 'size-4 md:size-3'}`} style={{ mask: `url(${icon}) center / contain no-repeat` }} />
+      <span className={textVisible ? 'capitalize' : 'sr-only capitalize md:not-sr-only'}>{label}</span>
+      
     </div>
   );
 }

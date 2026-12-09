@@ -121,7 +121,7 @@ export async function startServer() {
     // --- routers
     const authRouter = createAuthRouter(database, authSettings, sessionMiddleware);
     const playerRouter = createPlayerRouter(database, sessionMiddleware);
-    const monsterRouter = createMonsterRouter(database, sessionMiddleware);
+    const monsterRouter = createMonsterRouter(database, sessionMiddleware, authSettings);
 
 
     server = createServer(createApp(authRouter, authSettings.trustProxy, playerRouter, monsterRouter));

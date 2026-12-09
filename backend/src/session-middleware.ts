@@ -1,11 +1,56 @@
 import { Router } from 'express';
-import type { RequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
 import session from 'express-session';
 import type Database from 'better-sqlite3';
-import { AUTH_COOKIE_NAME, authCookieOptions, isAllowedAuthProtocol, setSessionDeadline } from './auth.ts';
+import { AUTH_COOKIE_NAME, authCookieOptions, isAllowedAuthProtocol, isAllowedOrigin, isValidCsrfToken, setSessionDeadline } from './auth.ts';
 import type { AuthSettings } from './auth.ts';
 import { SQLiteSessionStore } from './session-store.ts';
-import { findAccountById } from './services/auth.ts';
+import { AuthError, findAccountById } from './services/auth.ts';
+
+export function requireMutation(settings: AuthSettings): RequestHandler {
+  return (req, res, next) => {
+    if (!isAllowedOrigin(req.get('Origin'), settings)) {
+      next(new AuthError(403, 'ORIGIN_REJECTED', 'The request origin is not allowed.'));
+      return;
+    }
+    if (req.session?.expiresAt === undefined || req.session.expiresAt <= Date.now()) {
+      next(new AuthError(401, 'SESSION_EXPIRED', 'The session has expired.'));
+      return;
+    }
+    if (!isValidCsrfToken(req.session.csrfToken, req.get('X-CSRF-Token'))) {
+      next(new AuthError(403, 'INVALID_CSRF_TOKEN', 'The CSRF token is invalid.'));
+      return;
+    }
+    next();
+  };
+}
+
+export const handleRequestError: ErrorRequestHandler = (error: unknown, req, res, next) => {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+  if (error instanceof AuthError) {
+    res.status(error.status).json({ error: { code: error.code, message: error.message } });
+    return;
+  }
+  // Body-parser errors can contain raw request data; never return or log them.
+  if (error instanceof Error && 'type' in error) {
+    if (error.type === 'entity.too.large') {
+      res.status(413).json({ error: { code: 'BODY_TOO_LARGE', message: 'The request body exceeds 16 KiB.' } });
+      return;
+    }
+    if (error.type === 'entity.parse.failed') {
+      res.status(400).json({ error: { code: 'INVALID_JSON', message: 'The request body must be a JSON object.' } });
+      return;
+    }
+    if (error.type === 'encoding.unsupported' || error.type === 'charset.unsupported') {
+      res.status(415).json({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'The request encoding is not supported.' } });
+      return;
+    }
+  }
+  next(error);
+};
 
 export function createSessionMiddleware(database: Database.Database, settings: AuthSettings): Router {
   const router = Router();
