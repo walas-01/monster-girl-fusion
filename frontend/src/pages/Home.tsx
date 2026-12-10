@@ -128,7 +128,7 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
     return order || firstName.localeCompare(secondName, language) || a.id.localeCompare(b.id, 'en')
   })
   const types: Record<string, string> = { normal: text.typeNormal, slime: text.typeSlime, fur: text.typeFur, wings: text.typeWings, scales: text.typeScales, quills: text.typeQuills, synthetic: text.typeSynthetic }
-  const tiers = ['F', 'E', 'D', 'C', 'B', 'A', 'S']
+  const tiers = ['', 'D', 'C', 'B', 'A', 'S', 'S+']
   const detailPending = !detailCheck || detailCheck.userId !== userId || detailCheck.id !== selectedId || detailCheck.attempt !== detailAttempt
   let currentDetail: DetailCheck | { status: 'loading' } = { status: 'loading' }
   if (detailCheck && detailCheck.userId === userId) {
@@ -171,7 +171,7 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
                 { label: text.monsterHp, icon: '/icons/icon_hp.png', value: monster.maxHp },
                 { label: text.monsterAttack, icon: '/icons/icon_atk.png', value: monster.atk },
                 { label: text.monsterSpeed, icon: '/icons/icon_spd.png', value: monster.spd },
-                { label: text.monsterAim, icon: '/icons/icon_aim.png', value: `${Math.round(66 + Math.min(monster.aim, 10) * 2.9)}%` },
+                { label: text.monsterAim, icon: '/icons/icon_aim.png', value: `${Math.round(70 + Math.min(monster.aim, 13) * 25 / 13)}%` },
               ]
               return (
 

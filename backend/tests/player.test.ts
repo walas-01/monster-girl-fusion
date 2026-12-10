@@ -365,13 +365,13 @@ test('new monster stats use independent uniform integer intervals including smal
     assert.notEqual(value, undefined);
     return value;
   });
-  for (let index = 0; index < 5; index++) {
-    randomValues = [(index + 0.5) / 5, index === 0 ? 0 : 0.999999, 0.999999, (index % 3 + 0.5) / 3];
+  for (let index = 0; index < 3; index++) {
+    randomValues = [(index + 0.5) / 3, index === 0 ? 0 : 0.999999, 0.999999, (index + 0.5) / 3];
     const monster = createMonster(f.database, firstId, 'result');
-    assert.equal(monster.maxHp, 8 + index);
-    assert.equal(monster.atk, index === 0 ? 16 : 24);
+    assert.equal(monster.maxHp, 9 + index);
+    assert.equal(monster.atk, index === 0 ? 18 : 22);
     assert.equal(monster.spd, 3);
-    assert.equal(monster.aim, 2 + index % 3);
+    assert.equal(monster.aim, 2 + index);
     assert.equal(randomValues.length, 0);
   }
   f.database.prepare('UPDATE monster_species SET base_aim = 0 WHERE id = ?').run('result');
@@ -379,8 +379,8 @@ test('new monster stats use independent uniform integer intervals including smal
     randomValues = [0, 0, 0, random];
     assert.equal(createMonster(f.database, firstId, 'result').aim, expected);
   }
-  f.database.prepare('UPDATE monster_species SET base_spd = 5 WHERE id = ?').run('result');
-  for (const [random, expected] of [[0, 4], [0.999999, 6]]) {
+  f.database.prepare('UPDATE monster_species SET base_spd = 10 WHERE id = ?').run('result');
+  for (const [random, expected] of [[0, 9], [0.999999, 11]]) {
     randomValues = [0, 0, random, 0];
     assert.equal(createMonster(f.database, firstId, 'result').spd, expected);
   }
@@ -400,9 +400,9 @@ test('fusion uses owned instances and independent rolled stats, with inverse par
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const result = await response.json() as { outcome: string; monster: { id: string; speciesId: string; maxHp: number; atk: number; spd: number; aim: number } };
   assert.equal(result.outcome, 'success');
-  assert.deepEqual([result.monster.speciesId, result.monster.maxHp, result.monster.atk, result.monster.spd, result.monster.aim], ['result', 32, 10, 6, 0]);
+  assert.deepEqual([result.monster.speciesId, result.monster.maxHp, result.monster.atk, result.monster.spd, result.monster.aim], ['result', 36, 10, 5, 0]);
   assert.deepEqual(f.database.prepare('SELECT id, user_id, species_id, max_hp, atk, spd, aim, tired_until FROM monsters WHERE user_id = ?').all(firstId), [
-    { id: result.monster.id, user_id: firstId, species_id: 'result', max_hp: 32, atk: 10, spd: 6, aim: 0, tired_until: 0 },
+    { id: result.monster.id, user_id: firstId, species_id: 'result', max_hp: 36, atk: 10, spd: 5, aim: 0, tired_until: 0 },
   ]);
   assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(secondId), 1);
   assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 });

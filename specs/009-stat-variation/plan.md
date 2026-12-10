@@ -1,6 +1,6 @@
 # 009 — Plan de variación de estadísticas
 
-**Estado:** aprobado e implementado.
+**Estado:** aprobado e implementado. Los máximos visuales indicados en la revisión original fueron sustituidos posteriormente por HP 400, ATK 64, SPD 38 y AIM 13; la presentación vigente se describe en la spec 007.
 
 ## Enfoque
 

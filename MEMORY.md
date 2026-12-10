@@ -2,7 +2,12 @@
 
 ## Current state
 
-- Feature009 implemented: new instances independently roll HP/ATK/SPD uniformly among integers inside ±20% and AIM among nonnegative integers inside ±1; existing instances and test grant unchanged. Backend build/typecheck and 351 tests pass (2 Windows skips); frontend build/lint and 59 tests pass. Mocked browser checked current-catalog upper values in list, detail and fusion modal; existing AIM display cap 10 and stat bar maxima remain. No physical device or ARM64 verification.
+- Feature010 implemented: fusion and the test-grant command share monster creation; HP/ATK/SPD now roll independently among integers within ±10% of base, AIM within nonnegative ±1. Existing monsters unchanged; no real DB grant or deletion was performed. Backend build/typecheck and 351 tests pass (2 Windows skips), including deterministic grant limits and rollback. Build before running the test-grant script because it imports `dist/`.
+
+- Frontend stat display now uses maximum bars HP 400, ATK 64, SPD 38 and AIM 13; AIM is shown consistently in Home and details as a rounded interpolation from 70% at 0 to 95% at 13, capped above 13. Mocked browser checked endpoints, intermediate value and maximum bars; backend combat rules are unchanged.
+
+- Local catalog reimported at user request: 101 species and 163 recipes; catalog fields and recipes match SQLite, integrity and foreign keys OK. The configured database contained zero owned monsters before and after this import. All current catalog image paths exist. A private pre-import SQLite backup was saved outside the repository; do not commit database files.
+
 
 - Frontend now maps backend `feather`/`feathers` types to `wings` at API response boundaries, including lists, details, recipes and fusion results; UI displays Wings/Alas and reuses the existing icon. Backend and database unchanged. Frontend build/typecheck/lint and 59 tests pass; visual browser verification remains pending.
 

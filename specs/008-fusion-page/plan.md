@@ -1,6 +1,6 @@
 # 008 — Plan de la página de fusión
 
-**Estado:** lotes 1–4 implementados. El usuario acepta el límite de recuperación del apartado 4. Las comprobaciones pendientes de 006 y 007 siguen separadas.
+**Estado:** lotes 1–4 implementados. La spec 010 sustituye las decisiones históricas sobre variación y estadísticas base de la herramienta de prueba. El usuario acepta el límite de recuperación del apartado 4. Las comprobaciones pendientes de 006 y 007 siguen separadas.
 
 ## 1. Enfoque y archivos
 
@@ -11,7 +11,7 @@ Se ampliará el dominio existente de monstruos y se añadirá una página real d
 - `backend/src/routes/monsters.ts`, `controllers/monsters.ts` y `services/monsters.ts`: nuevo endpoint de fusión, validación HTTP, consultas y transacción del dominio.
 - `backend/src/session-middleware.ts` y `routes/auth.ts`: compartir las comprobaciones actuales de origen, caducidad y CSRF para la nueva escritura. Hoy la protección está definida dentro de `routes/auth.ts` y no puede reutilizarse desde monstruos; mover solo esa validación común al archivo de middleware existente evita copiarla o crear otra capa. Conservar exactamente el comportamiento y las respuestas actuales de autenticación y ejecutar sus regresiones. La validación de los dos campos del cuerpo permanece en el dominio de monstruos; compartir únicamente lo que realmente se necesita.
 - La creación reutilizable del ejemplar será una función en `services/monsters.ts`: recibe la especie y el dueño, genera ID, estadísticas y fecha, e inserta el ejemplar usando la conexión prestada. No abre conexión ni confirma una transacción propia: el servicio de fusión la llama **dentro** de su transacción y una futura incubación podrá hacer lo mismo. Un archivo adicional no se justifica mientras la lógica siga siendo manejable en el dominio existente.
-- El comando de prueba `grant-test-monsters.mjs` seguirá entregando estadísticas **base**, conforme a la función 006. Es una herramienta de prueba, no la creación de adquisición real; cambiarla alteraría su comportamiento acordado. La futura incubación deberá llamar a la creación compartida al implementarse.
+- La spec 010 actualiza el comando de prueba `grant-test-monsters.mjs` para utilizar la misma creación y variación que fusión. La futura incubación deberá llamar a la creación compartida al implementarse.
 
 ### Frontend
 
@@ -49,7 +49,7 @@ En una transacción de escritura SQLite inmediata:
 
 1. Buscar los dos ejemplares mediante sus IDs y el usuario de sesión; rechazar si falta alguno o tienen la misma especie.
 2. Buscar la pareja de especies en cualquier orden, respetando el orden binario usado al guardar recetas. Si no existe, terminar sin modificaciones.
-3. Generar independientemente HP, ATK y SPD entre los enteros de ±20 % de su base, y AIM entre los enteros no negativos de ±1 de su base, conforme a la spec 009 que sustituye la regla original. Si una base extrema excede los límites, fallar sin guardar cambios. Crear UUID, fecha actual y cansancio `0`.
+3. Generar independientemente HP, ATK y SPD entre los enteros de ±10 % de su base, y AIM entre los enteros no negativos de ±1 de su base, conforme a la spec 010 que sustituye las reglas anteriores. Si una base extrema excede los límites, fallar sin guardar cambios. Crear UUID, fecha actual y cansancio `0`.
 4. Eliminar ambos ejemplares por ID y dueño y crear el resultado en la misma transacción; comprobar que ambas eliminaciones afecten exactamente una fila. La secuencia exacta puede ajustarse dentro de la transacción sin alterar la atomicidad.
 5. Leer los datos finales y confirmar. Ante cualquier fallo se revierte todo. No modificar recursos, especies, recetas ni marcas de iniciales.
 

@@ -1,6 +1,6 @@
 # 009 — Variación de estadísticas
 
-**Estado:** reglas aprobadas e implementadas.
+**Estado:** implementación histórica; la spec 010 sustituye la variación del 20 % y el comportamiento de la herramienta de prueba.
 
 ## Objetivo y alcance
 

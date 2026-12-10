@@ -41,7 +41,7 @@ export function createMonster(database: Database.Database, userId: string, speci
   }
 
   function rollPercentageStat(base: number): number {
-    const variation = Math.floor(base / 5);
+    const variation = Math.floor(base / 10);
     return rollStat(base - variation, base + variation);
   }
 

@@ -18,8 +18,8 @@ Consultar los detalles de un ejemplar de la colección desde Home, ver sus estad
 ### Información del ejemplar
 
 - La primera sección muestra la imagen del monstruo, espejada horizontalmente, y su información: nombre localizado, tier, tipo y estadísticas propias HP, ATK, SPD y AIM. El espejado se aplica a la imagen principal de detalles, no implica modificar los archivos de imagen.
-- Las barras usan como máximos visuales HP **175**, ATK **40**, SPD **18** y AIM **10**. Si una estadística supera su máximo, la barra no debe desbordarse; HP, ATK y SPD siguen mostrando su valor real, mientras AIM muestra la probabilidad indicada abajo. Estos máximos no modifican datos ni reglas del juego.
-- Mostrar HP, ATK, SPD y AIM con esas abreviaturas en ambos idiomas; en detalles cada fila presenta icono y abreviatura, barra y valor/máximo. Para AIM, la barra usa la estadística guardada con máximo visual 10, pero el texto muestra la probabilidad de acierto calculada como en Home: `redondear(66 + mín(AIM, 10) × 2,9)`%, seguida del máximo de 95 %. No mostrar el valor como `5/10`.
+- Las barras usan como máximos visuales HP **400**, ATK **64**, SPD **38** y AIM **13**. Si una estadística supera su máximo, la barra no debe desbordarse; HP, ATK y SPD siguen mostrando su valor real, mientras AIM muestra la probabilidad indicada abajo. Estos máximos no modifican datos ni reglas del juego.
+- Mostrar HP, ATK, SPD y AIM con esas abreviaturas en ambos idiomas; en detalles cada fila presenta icono y abreviatura, barra y valor/máximo. Para AIM, la barra usa la estadística guardada con máximo visual 13, pero el texto muestra la probabilidad calculada como en Home: `redondear(70 + mín(AIM, 13) × 25 / 13)`%, seguida del máximo de 95 %. No mostrar el valor como `5/13`.
 
 ### Formas de obtención
 

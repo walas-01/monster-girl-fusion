@@ -100,18 +100,27 @@ test('test grant requires explicit existing storage and username, rejects produc
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 5, 6, 7, 1)').run(userId, 'subject', 'x@example.invalid', 'Player');
   f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(userId);
   const script = fileURLToPath(new URL('../src/database/grant-test-monsters.mjs', import.meta.url));
-  function run(args: string[], nodeEnv = 'test') {
-    return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, NODE_ENV: nodeEnv } });
+  function run(args: string[], nodeEnv = 'test', random?: number) {
+    let command = [script, ...args];
+    if (random !== undefined) {
+      const setup = `Math.random = () => ${random}; const script = process.argv.splice(1, 1)[0]; await import(script);`;
+      command = ['--input-type=module', '-e', setup, new URL('../src/database/grant-test-monsters.mjs', import.meta.url).href, ...args];
+    }
+    return spawnSync(process.execPath, command, { encoding: 'utf8', env: { ...process.env, NODE_ENV: nodeEnv } });
   }
   const args = ['--database', f.dbPath, '--username', 'player'];
   assert.notEqual(run(args, 'production').status, 0);
   assert.notEqual(run(['--database', f.dbPath]).status, 0);
   assert.notEqual(run(['--database', f.dbPath + '.missing', '--username', 'player']).status, 0);
   assert.notEqual(run(['--database', f.dbPath, '--username', 'missing']).status, 0);
-  assert.equal(run(args).status, 0);
-  assert.equal(run(args).status, 0);
+  const minimum = run(args, 'test', 0);
+  assert.equal(minimum.status, 0, minimum.stderr);
+  const maximum = run(args, 'test', 0.999999);
+  assert.equal(maximum.status, 0, maximum.stderr);
   assert.equal(f.database.prepare('SELECT count(*) FROM monsters').pluck().get(), 8);
-  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE max_hp = 40 AND aim = 1').pluck().get(), 8);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE max_hp BETWEEN 36 AND 44 AND atk = 1 AND spd = 1 AND aim BETWEEN 0 AND 2').pluck().get(), 8);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE max_hp = 36 AND aim = 0').pluck().get(), 4);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE max_hp = 44 AND aim = 2').pluck().get(), 4);
   assert.equal(f.database.prepare('SELECT starters_granted_at FROM player_progress').pluck().get(), null);
   assert.equal(f.database.prepare('SELECT crystals FROM users').pluck().get(), 5);
 });

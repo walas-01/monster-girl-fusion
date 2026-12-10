@@ -15,7 +15,7 @@ export function MonsterCard({ monster, language, hideUnknownType = false }: Mons
     wings: text.typeWings, scales: text.typeScales,
     quills: text.typeQuills, synthetic: text.typeSynthetic,
   }
-  const tiers = ['', 'E', 'D', 'C', 'B', 'A', 'S']
+  const tiers = ['', 'D', 'C', 'B', 'A', 'S', 'S+']
 
   if (!monster) {
     return (

@@ -27,7 +27,7 @@ body {
 .tier-C { --tier-color: #71b2c9; }
 .tier-B { --tier-color: #b89ae2; }
 .tier-A { --tier-color: #e28da8; }
-.tier-S { --tier-color: #e6be75; }
+.tier-S, .tier-S\+ { --tier-color: #e6be75; }
 .tier-F { --tier-color: #ef4444; }
 
 button, input, select, textarea {

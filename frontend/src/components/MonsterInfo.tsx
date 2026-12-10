@@ -17,13 +17,13 @@ export function MonsterInfo({ monster, language }: MonsterInfoProps): JSX.Elemen
     quills: text.typeQuills, synthetic: text.typeSynthetic,
   }
   const typeLabel = Object.hasOwn(types, monster.type) ? types[monster.type] : monster.type
-  const tiers = ['', 'E', 'D', 'C', 'B', 'A', 'S']
-  const aimPercent = Math.round(66 + Math.min(monster.aim, 10) * 2.9)
+  const tiers = ['', 'D', 'C', 'B', 'A', 'S', 'S+']
+  const aimPercent = Math.round(70 + Math.min(monster.aim, 13) * 25 / 13)
   const stats = [
-    { label: text.monsterHp, icon: '/icons/icon_hp.png', value: monster.maxHp, maximum: 175, display: `${monster.maxHp}/175` },
-    { label: text.monsterAttack, icon: '/icons/icon_atk.png', value: monster.atk, maximum: 40, display: `${monster.atk}/40` },
-    { label: text.monsterSpeed, icon: '/icons/icon_spd.png', value: monster.spd, maximum: 18, display: `${monster.spd}/18` },
-    { label: text.monsterAim, icon: '/icons/icon_aim.png', value: monster.aim, maximum: 10, display: `${aimPercent}%/95%` },
+    { label: text.monsterHp, icon: '/icons/icon_hp.png', value: monster.maxHp, maximum: 400, display: `${monster.maxHp}/400` },
+    { label: text.monsterAttack, icon: '/icons/icon_atk.png', value: monster.atk, maximum: 64, display: `${monster.atk}/64` },
+    { label: text.monsterSpeed, icon: '/icons/icon_spd.png', value: monster.spd, maximum: 38, display: `${monster.spd}/38` },
+    { label: text.monsterAim, icon: '/icons/icon_aim.png', value: monster.aim, maximum: 13, display: `${aimPercent}%/95%` },
   ]
 
   return (

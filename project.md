@@ -89,7 +89,7 @@ A monster species is static catalog content. It defines:
 - A stable relative path or asset key for its frontend image
 - Whether and how the species is obtainable
 
-An owned monster is a distinct player-owned instance linked to a species. Monsters do not have experience or levels. New acquisitions using shared monster creation independently choose HP, ATK and SPD uniformly among integers within ±20% of the base, and AIM uniformly among nonnegative integers within ±1 of the base. Existing instances are unchanged. Fusion uses this creation; future hatching should reuse it. The test-grant tool intentionally uses base stats.
+An owned monster is a distinct player-owned instance linked to a species. Monsters do not have experience or levels. Shared monster creation independently chooses HP, ATK and SPD uniformly among integers within ±10% of the base, and AIM uniformly among nonnegative integers within ±1 of the base. Existing instances are unchanged. Fusion and the test-grant tool use this creation; future hatching should reuse it.
 
 HP represents maximum combat HP. Current HP is temporary simulation state and is not persisted on the owned monster. Tired state is represented by a server timestamp so recovery does not depend on a running client timer.
 

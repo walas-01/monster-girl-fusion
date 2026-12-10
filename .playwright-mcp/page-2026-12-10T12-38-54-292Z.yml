@@ -1,0 +1,12 @@
+- main [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - heading "MonsterFusion" [level=1] [ref=e6]
+      - generic [ref=e7]:
+        - alert [ref=e8]: Could not check your session. Please try again.
+        - button "Try again" [ref=e9]
+    - generic [ref=e10]:
+      - generic [ref=e11]: Language
+      - combobox "Language" [ref=e12]:
+        - option "English" [selected]
+        - option "Español"

@@ -23,7 +23,7 @@ Permitir al jugador seleccionar dos monstruos de especies distintas y fusionarlo
 - El backend valida que ambos IDs correspondan a ejemplares distintos que siguen perteneciendo al jugador, que sus especies sean distintas y que exista una receta para la pareja. El orden de los padres no altera la receta.
 - Si existe una receta válida, se crea una instancia del resultado para ese jugador y se eliminan definitivamente las dos instancias utilizadas. Estas operaciones deben ser atómicas: un fallo no deja monstruos consumidos sin resultado ni un resultado sin consumir ambos padres.
 - Si no existe una receta, no se elimina ni se crea ningún monstruo; se muestra el mensaje correspondiente en el modal. Los ejemplares cansados pueden fusionarse, conforme a `project.md`.
-- La autoridad sobre el resultado, sus estadísticas y los cambios de colección es el backend. La regla original de esta función fue sustituida por la spec 009: HP, ATK y SPD se eligen uniformemente entre los enteros dentro de ±20 % de su base; AIM, entre los enteros no negativos dentro de ±1. Los sorteos son independientes.
+- La autoridad sobre el resultado, sus estadísticas y los cambios de colección es el backend. La regla actual se describe en la spec 010: HP, ATK y SPD se eligen uniformemente entre los enteros dentro de ±10 % de su base; AIM, entre los enteros no negativos dentro de ±1. Los sorteos son independientes.
 - La creación de ejemplares con esta regla debe ser reutilizable dentro del dominio de monstruos: no debe quedar acoplada exclusivamente a la fusión, porque la futura incubación de huevos también creará monstruos. La incubación no se implementa en esta función.
 - Evitar que pulsaciones repetidas o peticiones concurrentes consuman o creen ejemplares más de una vez. Durante la solicitud no se permite volver a enviarla ni cambiar la selección. Si se pierde la respuesta, no afirmar que falló ni reintentar automáticamente una operación que podría haber tenido éxito; permitir recuperar el estado real de la colección e informar al jugador.
 - Una sesión inválida, un ejemplar ya consumido o ajeno y un fallo de almacenamiento se gestionan sin exponer datos privados ni presentarse como «receta inexistente». Un fallo no debe dejar cambios parciales.
@@ -53,7 +53,7 @@ Permitir al jugador seleccionar dos monstruos de especies distintas y fusionarlo
 - [ ] Se puede entrar a Fusión desde la navegación y volver a Home; barra superior y navegación permanecen disponibles.
 - [ ] Las posiciones vacías usan la imagen predeterminada; solo dos selecciones distintas y de especies diferentes habilitan e iluminan la fusión.
 - [ ] La selección sucesiva reemplaza alternativamente las dos posiciones y no permite la misma instancia ni dos ejemplares de la misma especie.
-- [ ] El backend valida sesión, propiedad y receta; una receta válida consume exactamente dos ejemplares y crea exactamente uno de forma atómica. Una pareja sin receta no modifica la colección. La creación usa las variaciones de la spec 009 mediante lógica reutilizable para futuras fuentes de monstruos.
+- [ ] El backend valida sesión, propiedad y receta; una receta válida consume exactamente dos ejemplares y crea exactamente uno de forma atómica. Una pareja sin receta no modifica la colección. La creación usa las variaciones de la spec 010 mediante lógica reutilizable para futuras fuentes de monstruos.
 - [ ] El modal muestra el resultado real con presentación compartida, o el mensaje de ausencia de receta; **Volver** lo cierra y la colección y el contador se actualizan tras el éxito.
 - [ ] Los casos de error, concurrencia y respuesta perdida no provocan consumo duplicado ni se presentan como un éxito o fallo confirmado sin evidencia.
 - [ ] El componente reutilizable de sección se usa en Fusión, Home y detalles con las opciones de icono, orden y borde/fondo correspondientes.
@@ -61,7 +61,7 @@ Permitir al jugador seleccionar dos monstruos de especies distintas y fusionarlo
 
 ## Decisiones acordadas
 
-- La creación compartida para futuras fuentes como huevos utiliza la variación actualizada por la spec 009.
+- La creación compartida para futuras fuentes como huevos utiliza la variación actualizada por la spec 010.
 - Un ejemplar seleccionado puede deseleccionarse; se rechaza seleccionar otro de la misma especie. Tras éxito se limpia la selección; si no hay receta se conserva.
 - Se usan las mismas tres opciones de ordenación que en Home.
 - Ante una respuesta perdida se comunica la incertidumbre y se recuperan colección y contador antes de permitir otra operación, sin reintento automático.
