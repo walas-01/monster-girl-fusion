@@ -1,0 +1,12 @@
+[     441ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=0fe3c831:15801
+[   16087ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=0fe3c831:15801
+[   16355ms] [ERROR] Failed to load resource: net::ERR_FAILED @ http://127.0.0.1:5188/api/monsters/00000000-0000-4000-8000-000000000011/release:0
+[   16359ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://127.0.0.1:5188/api/player/monsters:0
+[   89850ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=0fe3c831:15801
+[  118083ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=0fe3c831:15801
+[  148427ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=0fe3c831:15801
+[  171622ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=0fe3c831:15801
+[  201545ms] [LOG] [vite] server connection lost. Polling for restart... @ http://127.0.0.1:5188/@vite/client:1077
+[  840976ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=6570da47:15801
+[  873650ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=6570da47:15801
+[  894618ms] [LOG] [vite] server connection lost. Polling for restart... @ http://127.0.0.1:5188/@vite/client:1077

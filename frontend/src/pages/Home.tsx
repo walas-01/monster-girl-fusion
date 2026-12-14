@@ -4,6 +4,8 @@ import { ApiError, getMonsterDetail, getPlayerMonsters, getSession } from '../ap
 import type { MonsterDetailData, PlayerMonster } from '../api.ts'
 import { translations } from '../i18n.ts'
 import type { Language } from '../i18n.ts'
+import { useOutletContext } from 'react-router'
+import type { GameContext } from '../GameLayout.tsx'
 
 import { TypeTag } from '../components/TypeTag.tsx'
 import { TierTag } from '../components/TierTag.tsx'
@@ -20,6 +22,7 @@ type DetailCheck =
 
 export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Element {
   const text = translations[language]
+  const game = useOutletContext<GameContext>()
   const [attempt, setAttempt] = useState(0)
   const [check, setCheck] = useState<MonsterCheck | null>(null)
   const [sort, setSort] = useState<SortOrder>('tierDescending')
@@ -29,6 +32,16 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
   const [desktop, setDesktop] = useState((): boolean => window.matchMedia('(min-width: 768px)').matches)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const selectedButtonRef = useRef<HTMLButtonElement | null>(null)
+  const [releaseTarget, setReleaseTarget] = useState<PlayerMonster | null>(null)
+  const releaseDialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect((): (() => void) | undefined => {
+    if (!releaseTarget) return
+    const dialog = releaseDialogRef.current
+    if (!dialog) return
+    dialog.showModal()
+    return (): void => { dialog.close() }
+  }, [releaseTarget])
 
   useEffect((): (() => void) => {
     const query = window.matchMedia('(min-width: 768px)')
@@ -117,7 +130,8 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
   }
 
   const checking = check === null || check.attempt !== attempt
-  const monsters = !checking && check.status === 'ready' ? [...check.monsters] : []
+  let monsters = !checking && check.status === 'ready' ? [...check.monsters] : []
+  if (game.recovery.status === 'ready') monsters = [...game.recovery.monsters]
   monsters.sort((a: PlayerMonster, b: PlayerMonster): number => {
     let order = 0
     if (sort === 'tierAscending') order = a.tier - b.tier
@@ -143,6 +157,15 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
 
   function retryDetail(): void {
     setDetailAttempt((previous: number): number => previous + 1)
+  }
+
+  function confirmRelease(): void {
+    if (!releaseTarget || detailPending || releaseTarget.id !== selectedId) return
+    const id = releaseTarget.id
+    setReleaseTarget(null)
+    setSelectedId(null)
+    setDetailCheck(null)
+    game.release(id)
   }
 
   return (
@@ -205,13 +228,18 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
     </ListSection>
     
     {desktop && <aside aria-label={text.monsterDetails} aria-busy={Boolean(selectedId) && detailPending} tabIndex={0} className="min-h-0 min-w-0 overflow-y-auto">
-      <MonsterDetail state={selectedId ? currentDetail : { status: 'empty' }} language={language} onRetry={retryDetail} onBack={closeDetail} />
+      <MonsterDetail state={selectedId ? currentDetail : { status: 'empty' }} language={language} onRetry={retryDetail} onBack={closeDetail} onRelease={setReleaseTarget} releaseDisabled={detailPending || game.releaseBusy || game.releaseRecovery !== 'idle'} />
     </aside>}
     {!desktop && selectedId && (
       <dialog ref={dialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); closeDetail() }} aria-labelledby="monster-details-heading" className="monster-detail-dialog m-0 h-[100svh] max-h-none w-full max-w-none border-0 bg-[#0d0f17] px-1 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-slate-100 backdrop:bg-black/70">
-        <MonsterDetail state={currentDetail} language={language} onRetry={retryDetail} onBack={closeDetail} />
+        <MonsterDetail state={currentDetail} language={language} onRetry={retryDetail} onBack={closeDetail} onRelease={setReleaseTarget} releaseDisabled={detailPending || game.releaseBusy || game.releaseRecovery !== 'idle'} />
       </dialog>
     )}
+    {releaseTarget && <dialog ref={releaseDialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); setReleaseTarget(null) }} aria-labelledby="release-confirm-title" aria-describedby="release-confirm-text" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-[#39374f] bg-[#171925] p-4 text-slate-100 backdrop:bg-black/70">
+      <h2 id="release-confirm-title" className="mb-3 text-center text-xl font-semibold">{text.releaseConfirmTitle}</h2>
+      <p id="release-confirm-text" className="text-center text-sm">{text.releaseConfirmText}</p>
+      <div className="mt-4 flex justify-center gap-3"><button type="button" onClick={(): void => setReleaseTarget(null)} className="min-h-11 rounded border border-purple-400 px-4">{text.cancel}</button><button type="button" disabled={detailPending || releaseTarget.id !== selectedId} onClick={confirmRelease} className="min-h-11 rounded bg-purple-400 px-4 font-semibold text-slate-950">{text.release}</button></div>
+    </dialog>}
     </div>
   )
 }

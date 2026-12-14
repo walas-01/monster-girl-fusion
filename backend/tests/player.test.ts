@@ -16,6 +16,8 @@ import { createMonsterRouter } from '../src/routes/monsters.ts';
 import { createEggRouter } from '../src/routes/eggs.ts';
 import { createSessionMiddleware } from '../src/session-middleware.ts';
 import { createMonster } from '../src/services/monsters.ts';
+import { releaseMonster } from '../src/services/monsters.ts';
+import { getMonsterResource } from '../src/game/monsters.ts';
 
 const firstId = '00000000-0000-4000-8000-000000000001';
 const secondId = '00000000-0000-4000-8000-000000000002';
@@ -356,6 +358,116 @@ async function fusionFixture(context: TestContext) {
   }
   return { ...f, cookie, csrfToken, fuse };
 }
+
+test('monster resource mapping covers all approved types and rejects unknown identifiers', () => {
+  for (const type of ['feather', 'feathers', 'scales', 'synthetic']) assert.equal(getMonsterResource(type), 'crystals');
+  for (const type of ['slime', 'quills']) assert.equal(getMonsterResource(type), 'mushrooms');
+  for (const type of ['normal', 'fur']) assert.equal(getMonsterResource(type), 'souls');
+  for (const type of ['unknown', 'wings', '__proto__', '']) assert.equal(getMonsterResource(type), undefined);
+});
+
+test('release applies each type, tier and controlled random boundary, including a tired last monster', async context => {
+  const f = await fusionFixture(context);
+  f.database.prepare('DELETE FROM monsters WHERE id = ?').run(fusionSecond);
+  const insert = f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, 40, 10, 5, 0, ?, 1)');
+  let random = 0;
+  context.mock.method(Math, 'random', () => random);
+  const cases: [string, string, number, number, number][] = [
+    ['normal', 'souls', 1, 0, 3], ['fur', 'souls', 2, 0.5, 10],
+    ['feather', 'crystals', 6, 0.999999, 32], ['feathers', 'crystals', 2, 0.5, 10],
+    ['scales', 'crystals', 2, 0.5, 10], ['synthetic', 'crystals', 2, 0.5, 10],
+    ['slime', 'mushrooms', 2, 0.5, 10], ['quills', 'mushrooms', 2, 0.5, 10],
+  ];
+  for (const [type, resource, tier, roll, amount] of cases) {
+    f.database.prepare('UPDATE monster_species SET type = ?, tier = ? WHERE id = ?').run(type, tier, 'alpha');
+    f.database.prepare('UPDATE users SET crystals = 3, mushrooms = 4, souls = 5 WHERE id = ?').run(firstId);
+    random = roll;
+    assert.deepEqual(releaseMonster(f.database, firstId, fusionFirst), { outcome: 'success', resource, amount });
+    const balances = f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId) as Record<string, number>;
+    assert.equal(balances[resource], ({ crystals: 3, mushrooms: 4, souls: 5 } as Record<string, number>)[resource] + amount);
+    assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(firstId), 0);
+    insert.run(fusionFirst, firstId, 'alpha', Date.now() + 60000);
+  }
+});
+
+test('release HTTP checks authentication, origin, CSRF, IDs, ownership and unknown types', async context => {
+  const f = await fusionFixture(context);
+  async function request(id: string, cookie = f.cookie, origin = 'http://localhost:5173', csrf = f.csrfToken) {
+    return fetch(`${f.base}/api/monsters/${id}/release`, { method: 'POST', headers: { Cookie: cookie, Origin: origin, 'X-CSRF-Token': csrf, Connection: 'close' } });
+  }
+  for (const [cookie, origin, csrf, status] of [['', 'http://localhost:5173', f.csrfToken, 401], [f.cookie, '', f.csrfToken, 403], [f.cookie, 'https://evil.example', f.csrfToken, 403], [f.cookie, 'http://localhost:5173', '', 403], [f.cookie, 'http://localhost:5173', 'bad', 403]] as [string, string, string, number][]) {
+    const response = await request(fusionFirst, cookie, origin, csrf);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+  const invalid = await request('invalid');
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json() as { error: { code: string } }).error.code, 'INVALID_INPUT');
+  const foreign = await request(fusionExtra);
+  const absent = await request('00000000-0000-4000-8000-000000000099');
+  assert.equal(foreign.status, 404);
+  assert.deepEqual(await foreign.json(), await absent.json());
+  f.database.prepare("UPDATE monster_species SET type = 'unknown' WHERE id = 'alpha'").run();
+  const unknown = await request(fusionFirst);
+  assert.equal(unknown.status, 503);
+  assert.equal((await unknown.json() as { error: { code: string } }).error.code, 'TYPE_RESOURCE_UNAVAILABLE');
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE id = ?').pluck().get(fusionFirst), 1);
+  assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 });
+});
+
+test('release HTTP awards exactly once under concurrent requests', async context => {
+  const f = await fusionFixture(context);
+  const options = { method: 'POST', headers: { Cookie: f.cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': f.csrfToken, Connection: 'close' } };
+  const responses = await Promise.all([fetch(`${f.base}/api/monsters/${fusionFirst}/release`, options), fetch(`${f.base}/api/monsters/${fusionFirst}/release`, options)]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 404]);
+  for (const response of responses) assert.equal(response.headers.get('cache-control'), 'no-store');
+  const success = responses.find(response => response.status === 200);
+  assert.ok(success);
+  const reward = await success.json() as { resource: string; amount: number };
+  assert.equal(reward.resource, 'souls');
+  assert.ok([3, 4, 5, 6, 7].includes(reward.amount));
+  assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 + reward.amount });
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE id = ?').pluck().get(fusionFirst), 0);
+});
+
+test('release rejects pending and expired sessions and returns safe errors for storage failures', async context => {
+  const f = await fusionFixture(context);
+  const pending = await f.sessionCookie('pending');
+  const token = await (await f.request('/api/auth/csrf', pending)).json() as { csrfToken: string };
+  const send = (cookie: string, csrf: string) => fetch(`${f.base}/api/monsters/${fusionFirst}/release`, {
+    method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrf, Connection: 'close' },
+  });
+  assert.equal((await send(pending, token.csrfToken)).status, 401);
+  f.database.exec("CREATE TRIGGER fail_release_reward BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'private failure'); END");
+  const failure = await send(f.cookie, f.csrfToken);
+  assert.equal(failure.status, 500);
+  assert.equal(failure.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await failure.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } });
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE id = ?').pluck().get(fusionFirst), 1);
+  assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 });
+  f.database.prepare('UPDATE sessions SET expires_at = 1').run();
+  assert.equal((await send(f.cookie, f.csrfToken)).status, 401);
+});
+
+test('release rolls back ignored deletes, failed updates and excessive balances', async context => {
+  const f = await fusionFixture(context);
+  context.mock.method(Math, 'random', () => 0.5);
+  const check = () => {
+    assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE id = ?').pluck().get(fusionFirst), 1);
+  };
+  f.database.prepare('UPDATE users SET souls = ? WHERE id = ?').run(Number.MAX_SAFE_INTEGER, firstId);
+  assert.throws(() => releaseMonster(f.database, firstId, fusionFirst), /resources/);
+  check();
+  f.database.prepare('UPDATE users SET souls = 5 WHERE id = ?').run(firstId);
+  f.database.exec('CREATE TRIGGER ignore_release BEFORE DELETE ON monsters BEGIN SELECT RAISE(IGNORE); END');
+  assert.throws(() => releaseMonster(f.database, firstId, fusionFirst), /release failed/);
+  check();
+  f.database.exec('DROP TRIGGER ignore_release');
+  f.database.exec('CREATE TRIGGER ignore_reward BEFORE UPDATE ON users BEGIN SELECT RAISE(IGNORE); END');
+  assert.throws(() => releaseMonster(f.database, firstId, fusionFirst), /resource update failed/);
+  check();
+  assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 });
+});
 
 test('new monster stats use independent uniform integer intervals including small bases and AIM zero', async context => {
   const f = await fusionFixture(context);

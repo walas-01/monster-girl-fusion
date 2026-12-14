@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { JSX, KeyboardEvent } from 'react'
+import type { JSX, KeyboardEvent, SyntheticEvent } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
-import { ApiError, discardEgg, fuseMonsters, getPlayerEggs, getPlayerMonsters, getPlayerSummary, getSession, hatchEgg } from './api.ts'
-import type { EggInventory, EggResources, PlayerMonster, PlayerSummary } from './api.ts'
+import { ApiError, discardEgg, fuseMonsters, getPlayerEggs, getPlayerMonsters, getPlayerSummary, getSession, hatchEgg, releaseMonster } from './api.ts'
+import type { EggInventory, EggResources, PlayerMonster, PlayerSummary, ReleaseReward } from './api.ts'
 import { translations } from './i18n.ts'
 import type { Language } from './i18n.ts'
 
@@ -32,6 +32,13 @@ export type EggContext = FusionContext & {
   dismissEggMessage: () => void
 }
 
+type ReleaseMessage = { kind: 'success'; reward: ReleaseReward } | { kind: 'uncertain' | 'error' | 'unavailable' | 'stale' }
+export type GameContext = EggContext & {
+  releaseBusy: boolean
+  releaseRecovery: 'idle' | 'loading' | 'error'
+  release: (id: string) => void
+}
+
 type GameLayoutProps = {
   userId: string
   username: string
@@ -56,15 +63,28 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   const [recovery, setRecovery] = useState<Recovery>({ status: 'idle' })
   const fusionLock = useRef(false)
   const eggLock = useRef(false)
+  const releaseLock = useRef(false)
   const [eggBusy, setEggBusy] = useState(false)
   const [eggRecovery, setEggRecovery] = useState<EggRecovery>({ status: 'idle' })
   const [eggMessage, setEggMessage] = useState<EggMessage | null>(null)
+  const [releaseBusy, setReleaseBusy] = useState(false)
+  const [releaseRecovery, setReleaseRecovery] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [releaseMessage, setReleaseMessage] = useState<ReleaseMessage | null>(null)
+  const releaseDialogRef = useRef<HTMLDialogElement>(null)
   const active = useRef(true)
 
   useEffect((): (() => void) => {
     active.current = true
     return (): void => { active.current = false }
   }, [])
+
+  useEffect((): (() => void) | undefined => {
+    if (!releaseMessage) return
+    const dialog = releaseDialogRef.current
+    if (!dialog) return
+    dialog.showModal()
+    return (): void => { dialog.close() }
+  }, [releaseMessage])
 
   async function recoverFusion(): Promise<void> {
     if (fusionLock.current) return
@@ -94,7 +114,7 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   }
 
   async function startFusion(first: PlayerMonster, second: PlayerMonster): Promise<void> {
-    if (fusionLock.current || eggLock.current || eggRecovery.status === 'loading' || eggRecovery.status === 'error' || recovery.status === 'loading' || recovery.status === 'error') return
+    if (fusionLock.current || eggLock.current || releaseLock.current || releaseRecovery !== 'idle' || eggRecovery.status === 'loading' || eggRecovery.status === 'error' || recovery.status === 'loading' || recovery.status === 'error') return
     fusionLock.current = true
     setFusionBusy(true)
     let shouldRecover = false
@@ -159,7 +179,7 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   }
 
   async function startEggMutation(id: string, action: 'hatch' | 'discard'): Promise<void> {
-    if (eggLock.current || fusionLock.current || recovery.status === 'loading' || recovery.status === 'error' || eggRecovery.status === 'loading' || eggRecovery.status === 'error') return
+    if (eggLock.current || fusionLock.current || releaseLock.current || releaseRecovery !== 'idle' || recovery.status === 'loading' || recovery.status === 'error' || eggRecovery.status === 'loading' || eggRecovery.status === 'error') return
     eggLock.current = true
     setEggBusy(true)
     let shouldRecover = false
@@ -200,6 +220,78 @@ export function GameLayout({ userId, username, language, languageControl, onSign
       if (active.current) {
         setEggBusy(false)
         if (shouldRecover) void recoverEggs()
+      }
+    }
+  }
+
+  // Recovery remains in the layout when the player leaves Home.
+  async function recoverRelease(): Promise<void> {
+    if (releaseLock.current) return
+    releaseLock.current = true
+    setReleaseRecovery('loading')
+    setRecovery({ status: 'loading' })
+    try {
+      const [monsters, summary] = await Promise.all([getPlayerMonsters(), getPlayerSummary()])
+      if (!active.current) return
+      setRecovery({ status: 'ready', monsters, summary })
+      setReleaseRecovery('idle')
+    } catch (error) {
+      if (!active.current) return
+      if (error instanceof ApiError && error.status === 401) {
+        try {
+          const session = await getSession()
+          if (!active.current) return
+          if (session.status !== 'authenticated' || session.user.id !== userId) {
+            onSessionChanged()
+            return
+          }
+        } catch {
+          // A failed check does not prove logout.
+        }
+      }
+      setRecovery({ status: 'error' })
+      setReleaseRecovery('error')
+    } finally {
+      releaseLock.current = false
+    }
+  }
+
+  async function startRelease(id: string): Promise<void> {
+    if (releaseLock.current || fusionLock.current || eggLock.current || releaseRecovery !== 'idle' ||
+      recovery.status === 'loading' || recovery.status === 'error' || eggRecovery.status === 'loading' || eggRecovery.status === 'error') return
+    releaseLock.current = true
+    setReleaseBusy(true)
+    let shouldRecover = false
+    try {
+      const reward = await releaseMonster(id)
+      if (!active.current) return
+      setReleaseMessage({ kind: 'success', reward })
+      shouldRecover = true
+    } catch (error) {
+      if (!active.current) return
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionChanged()
+      } else if (error instanceof ApiError && (
+        (error.status === 400 && error.code === 'INVALID_INPUT') ||
+        (error.status === 403 && ['ORIGIN_REJECTED', 'INVALID_CSRF_TOKEN', 'HTTPS_REQUIRED'].includes(error.code)) ||
+        (error.status === 404 && error.code === 'NOT_FOUND') ||
+        (error.status === 503 && error.code === 'TYPE_RESOURCE_UNAVAILABLE')
+      )) {
+        if (error.status === 404) {
+          setReleaseMessage({ kind: 'stale' })
+          shouldRecover = true
+        } else if (error.status === 503) setReleaseMessage({ kind: 'unavailable' })
+        else setReleaseMessage({ kind: 'error' })
+      } else {
+        // Never replay an operation whose response may have been lost.
+        setReleaseMessage({ kind: 'uncertain' })
+        shouldRecover = true
+      }
+    } finally {
+      releaseLock.current = false
+      if (active.current) {
+        setReleaseBusy(false)
+        if (shouldRecover) void recoverRelease()
       }
     }
   }
@@ -272,7 +364,7 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   let summary = !checking && summaryCheck.status === 'ready' ? summaryCheck.summary : null
   if (recovery.status === 'loading' || recovery.status === 'error') summary = null
   if (recovery.status === 'ready') summary = recovery.summary
-  if (eggBusy || eggRecovery.status === 'loading' || eggRecovery.status === 'error') summary = null
+  if (eggBusy || eggRecovery.status === 'loading' || eggRecovery.status === 'error' || releaseBusy || releaseRecovery !== 'idle') summary = null
   const resources = [
     { label: text.crystals, icon: '/icons/crystal_icon.png', amount: summary?.resources.crystals },
     { label: text.mushrooms, icon: '/icons/mushroom_icon.png', amount: summary?.resources.mushrooms },
@@ -285,9 +377,13 @@ export function GameLayout({ userId, username, language, languageControl, onSign
     { label: text.expeditions, icon: '/icons/expedition_page_icon.png', path: null },
   ]
 
-  let pageContent = <Outlet context={{ busy: fusionBusy, recovery, message: fusionMessage, fuse: (first: PlayerMonster, second: PlayerMonster): void => { void startFusion(first, second) }, retryRecovery: (): void => { void recoverFusion() }, dismissMessage: (): void => setFusionMessage(null), eggBusy, eggRecovery, eggMessage, mutateEgg: (id: string, action: 'hatch' | 'discard'): void => { void startEggMutation(id, action) }, retryEggRecovery: (): void => { void recoverEggs() }, dismissEggMessage: (): void => setEggMessage(null) } satisfies EggContext} />
+  let pageContent = <Outlet context={{ busy: fusionBusy, recovery, message: fusionMessage, fuse: (first: PlayerMonster, second: PlayerMonster): void => { void startFusion(first, second) }, retryRecovery: (): void => { void recoverFusion() }, dismissMessage: (): void => setFusionMessage(null), eggBusy, eggRecovery, eggMessage, mutateEgg: (id: string, action: 'hatch' | 'discard'): void => { void startEggMutation(id, action) }, retryEggRecovery: (): void => { void recoverEggs() }, dismissEggMessage: (): void => setEggMessage(null), releaseBusy, releaseRecovery, release: (id: string): void => { void startRelease(id) } } satisfies GameContext} />
   if (checkingRoute) {
     pageContent = <p role="status">{text.checkingSession}</p>
+  } else if (releaseBusy || releaseRecovery === 'loading') {
+    pageContent = <p role="status">{releaseBusy ? text.releaseWorking : text.releaseRecovering}</p>
+  } else if (releaseRecovery === 'error') {
+    pageContent = <div><p role="alert">{text.releaseRecoveryError}</p><button type="button" onClick={(): void => { void recoverRelease() }} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>
   } else if (location.pathname !== '/fusion' && (fusionBusy || recovery.status === 'loading')) {
     pageContent = <p role="status">{fusionBusy ? text.fusionWorking : text.fusionRecovering}</p>
   } else if (location.pathname !== '/fusion' && recovery.status === 'error') {
@@ -337,6 +433,12 @@ export function GameLayout({ userId, username, language, languageControl, onSign
         {signOutFailed && <p role="alert" className="mt-2 text-slate-300">{text.signOutError}</p>}
         {pageContent}
       </main>
+
+      {releaseMessage && <dialog ref={releaseDialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); setReleaseMessage(null) }} aria-labelledby="release-result-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-[#39374f] bg-[#171925] p-4 text-slate-100 backdrop:bg-black/70">
+        <h2 id="release-result-title" className="mb-3 text-center text-xl font-semibold">{releaseMessage.kind === 'success' ? text.releaseSuccess : releaseMessage.kind === 'uncertain' ? text.releaseUncertain : releaseMessage.kind === 'unavailable' ? text.releaseUnavailable : releaseMessage.kind === 'stale' ? text.releaseStale : text.releaseError}</h2>
+        {releaseMessage.kind === 'success' && <><p className="text-center text-sm">{text.releaseSuccessText}</p><div className="mt-3 flex justify-center px-4"><div className="resource-pop flex min-w-0 items-center"><img src={releaseMessage.reward.resource === 'crystals' ? '/icons/crystal_icon.png' : releaseMessage.reward.resource === 'mushrooms' ? '/icons/mushroom_icon.png' : '/icons/souls_icon2.png'} alt="" className="w-10 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{releaseMessage.reward.amount}</span></div></div></>}
+        <div className="mt-4 text-center"><button type="button" onClick={(): void => setReleaseMessage(null)} className="min-h-11 rounded border border-purple-400 px-4">{text.fusionBack}</button></div>
+      </dialog>}
 
       <dialog ref={userDialogRef} onClose={restoreUserFocus} onKeyDown={keepFocusInUserMenu} aria-labelledby="user-menu-title" className="m-auto w-[calc(100%-3rem)] max-w-sm rounded-lg border border-purple-400 bg-[#180d20] p-5 text-slate-100 backdrop:bg-black/70">
         <div className="flex justify-end">

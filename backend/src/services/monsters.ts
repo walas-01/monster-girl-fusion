@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import { getMonsterResource } from '../game/monsters.ts';
 
 type Monster = {
   id: string;
@@ -83,6 +84,32 @@ export function fuseMonsters(database: Database.Database, userId: string, firstI
     }
     const monster = createMonster(database, userId, recipe.result_species_id);
     return { outcome: 'success' as const, monster };
+  }).immediate();
+}
+
+export function releaseMonster(database: Database.Database, userId: string, monsterId: string) { // ------------- POST release monster by ID
+  return database.transaction(() => {
+    const monster = database.prepare(`SELECT monster_species.type, monster_species.tier
+      FROM monsters INNER JOIN monster_species ON monster_species.id = monsters.species_id
+      WHERE monsters.id = ? AND monsters.user_id = ?`).get(monsterId, userId) as { type: string; tier: number } | undefined;
+    if (!monster) return { outcome: 'not_found' as const };
+
+    const resource = getMonsterResource(monster.type);
+    if (!resource) return { outcome: 'type_unavailable' as const };
+    const amount = 5 * monster.tier + Math.floor(Math.random() * 5) - 2;
+    
+    const balances = database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?')
+      .get(userId) as { crystals: number; mushrooms: number; souls: number } | undefined;
+    if (!balances) throw new Error('Player account is missing.');
+    if (!Number.isSafeInteger(balances[resource] + amount)) throw new Error('Player resources exceed the supported range.');
+    balances[resource] += amount;
+
+    const deleted = database.prepare('DELETE FROM monsters WHERE id = ? AND user_id = ?').run(monsterId, userId);
+    if (deleted.changes !== 1) throw new Error('Monster release failed.');
+    const updated = database.prepare('UPDATE users SET crystals = ?, mushrooms = ?, souls = ? WHERE id = ?')
+      .run(balances.crystals, balances.mushrooms, balances.souls, userId);
+    if (updated.changes !== 1) throw new Error('Player resource update failed.');
+    return { outcome: 'success' as const, resource, amount };
   }).immediate();
 }
 

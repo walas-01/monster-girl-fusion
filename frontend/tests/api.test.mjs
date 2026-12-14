@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, completeUsername, discardEgg, fuseMonsters, getCsrfToken, getMonsterDetail, getPlayerEggs, getPlayerMonsters, getPlayerSummary, getSession, hatchEgg, signInWithGoogle, signOut } from '../src/api.ts'
+import { ApiError, completeUsername, discardEgg, fuseMonsters, getCsrfToken, getMonsterDetail, getPlayerEggs, getPlayerMonsters, getPlayerSummary, getSession, hatchEgg, releaseMonster, signInWithGoogle, signOut } from '../src/api.ts'
 
 function mockFetch(context, responses) {
   const requests = []
@@ -17,6 +17,15 @@ function mockFetch(context, responses) {
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
+
+test('release sends CSRF and validates the resource and amount', async (context) => {
+  const requests = mockFetch(context, [jsonResponse({ csrfToken: 'token' }), jsonResponse({ resource: 'souls', amount: 8 }), jsonResponse({ csrfToken: 'token' }), jsonResponse({ resource: 'unknown', amount: 8 })])
+  assert.deepEqual(await releaseMonster('id'), { resource: 'souls', amount: 8 })
+  assert.equal(requests[1].url, '/api/monsters/id/release')
+  assert.equal(requests[1].options.headers['X-CSRF-Token'], 'token')
+  assert.equal(requests[1].options.body, undefined)
+  await assert.rejects(releaseMonster('id'), /Invalid release response/)
+})
 
 test('egg API validates inventory and sends protected mutations without a body', async (context) => {
   const inventory = { eggs: [{ id: 'egg', tier: 1, imagePath: '/eggs/1.png', createdAt: 1, readyAt: 2 }], capacity: 4, serverTime: 1 }

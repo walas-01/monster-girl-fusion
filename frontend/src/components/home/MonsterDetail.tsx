@@ -14,9 +14,9 @@ type DetailState =
   | { status: 'notFound' }
   | { status: 'ready'; detail: MonsterDetailData }
 
-type MonsterDetailProps = { state: DetailState; language: Language; onRetry: () => void; onBack: () => void }
+type MonsterDetailProps = { state: DetailState; language: Language; onRetry: () => void; onBack: () => void; onRelease: (monster: MonsterDetailData['monster']) => void; releaseDisabled: boolean }
 
-export function MonsterDetail({ state, language, onRetry, onBack }: MonsterDetailProps): JSX.Element {
+export function MonsterDetail({ state, language, onRetry, onBack, onRelease, releaseDisabled }: MonsterDetailProps): JSX.Element {
   const text = translations[language]
 
   return (
@@ -29,7 +29,7 @@ export function MonsterDetail({ state, language, onRetry, onBack }: MonsterDetai
       {state.status === 'loading' && <p role="status">{text.loadingMonsterDetails}</p>}
       {state.status === 'error' && <div className="space-y-2"><p role="alert">{text.monsterDetailsError}</p><button type="button" onClick={onRetry} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>}
       {state.status === 'notFound' && <p role="alert">{text.monsterNotFound}</p>}
-      {state.status === 'ready' && <MonsterDetailContent detail={state.detail} language={language} />}
+      {state.status === 'ready' && <MonsterDetailContent detail={state.detail} language={language} onRelease={onRelease} releaseDisabled={releaseDisabled} />}
     </section>
   )
 }
@@ -49,12 +49,12 @@ function EmptyMonsterDetail({ language }: { language: Language }): JSX.Element {
   )
 }
 
-function MonsterDetailContent({ detail, language }: { detail: MonsterDetailData; language: Language }): JSX.Element {
+function MonsterDetailContent({ detail, language, onRelease, releaseDisabled }: { detail: MonsterDetailData; language: Language; onRelease: (monster: MonsterDetailData['monster']) => void; releaseDisabled: boolean }): JSX.Element {
   const text = translations[language]
   const { monster, obtainedFrom, canFuseInto } = detail
   return (
     <>
-      <MonsterInfo monster={monster} language={language} />
+      <MonsterInfo monster={monster} language={language} onRelease={(): void => onRelease(monster)} releaseDisabled={releaseDisabled} />
 
       <ListSection title={text.fusionRecipe} headingId="fusion-recipe-heading" headingLevel="h1" icon="/icons/fusion_icon2.png">
         {obtainedFrom.length === 0 && <p className='m-auto text-sm text-slate-300'>{text.noFusionRecipes}</p>}

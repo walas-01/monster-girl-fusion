@@ -48,6 +48,7 @@ export function createMonsterRouter(database: Database.Database, sessionMiddlewa
 
   // [ POST ] ----------------------------------------
   router.post('/fusions', requireMutation(settings), requireAuthenticatedUser(database), requireFusionBody, controller.fusion);
+  router.post('/:id/release', requireMutation(settings), requireAuthenticatedUser(database), controller.release);
   router.use(handleRequestError);
 
   return router;

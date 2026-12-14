@@ -293,7 +293,7 @@ A transaction prevents partial changes, but does not by itself prevent executing
 - Explicit starter roster and starter-stat initialization.
 - Stat-roll distribution, rounding boundaries, and egg-result selection probabilities.
 - Egg durations, discard/refund policy, and upgrade balance.
-- Type/resource mappings, aspects, enemy definitions, and combat/reward formulas.
+- Aspects, enemy definitions, and combat/expedition reward formulas. The approved monster type/resource mapping is implemented for release as described below.
 - Safe retry behavior for mutations whose response may be lost.
 - Catalog authoring, validation, and loading, including empty-pool rejection.
 
@@ -306,7 +306,7 @@ These open values do not require extra tables by default. Resolve them in small 
 | No additional table for | Backend responsibility |
 | --- | --- |
 | Types and weaknesses | Explicit definitions for the six-type cycle: each type identifies the type it deals double damage to. Derive its weakness rather than maintaining a second conflicting mapping. Validate that every type has exactly one advantage and one weakness. Exact type identifiers and cycle remain undecided. |
-| Type-to-resource mapping | Each type maps to exactly one of `crystals`, `mushrooms`, or `souls`. Multiple types may map to the same resource. Validate species type identifiers against these definitions. |
+| Type-to-resource mapping | `src/game/monsters.ts` maps `normal`/`fur` to `souls`, `slime`/`quills` to `mushrooms`, and `feathers`/`feather`/`scales`/`synthetic` to `crystals`. Unknown types cannot be released. The existing catalog importer still accepts nonempty type strings; it does not validate them against this mapping. No expedition reward calculation is implemented. |
 | Resource reward definitions | Each dispatched player monster contributes its type's associated resource; repeated types/resources contribute independently. The server calculates amounts from approved expedition rules and sums them into the persisted `users` balances. Rewards are not determined by the defeated enemies' types. |
 | Aspects and status-effect definitions | Server code defines ability behavior, targeting, durations, and combat effects. Species store only an aspect identifier. |
 | Expedition and difficulty definitions | Configuration defines encounter limits, eligible enemy selection within the chosen difficulty, progression/scaling, reward formulas, and egg rewards. The server simulates the expedition; the client only presents its result. |

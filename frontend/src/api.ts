@@ -61,6 +61,23 @@ export async function getPlayerMonsters(signal?: AbortSignal): Promise<PlayerMon
 
 export type FusionResult = { outcome: 'no_recipe' } | { outcome: 'success'; monster: PlayerMonster }
 
+export type ReleaseReward = { resource: 'crystals' | 'mushrooms' | 'souls'; amount: number }
+
+export async function releaseMonster(id: string): Promise<ReleaseReward> {
+  const csrfToken = await getCsrfToken()
+  const response = await fetch(`/api/monsters/${encodeURIComponent(id)}/release`, {
+    method: 'POST', headers: { 'X-CSRF-Token': csrfToken },
+  })
+  await requireSuccessfulResponse(response)
+  const data: unknown = await response.json()
+  if (!data || typeof data !== 'object' || !('resource' in data) || !('amount' in data) ||
+    !['crystals', 'mushrooms', 'souls'].includes(data.resource as string) ||
+    typeof data.amount !== 'number' || !Number.isSafeInteger(data.amount) || data.amount < 0) {
+    throw new Error('Invalid release response')
+  }
+  return data as ReleaseReward
+}
+
 // Egg inventory and mutations
 export type PlayerEgg = { id: string; tier: number; imagePath: string; createdAt: number; readyAt: number }
 export type EggInventory = { eggs: PlayerEgg[]; capacity: number; serverTime: number }

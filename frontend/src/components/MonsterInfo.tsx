@@ -6,9 +6,9 @@ import { MonsterImage } from './MonsterImage.tsx'
 import { TierTag } from './TierTag.tsx'
 import { TypeTag } from './TypeTag.tsx'
 
-type MonsterInfoProps = { monster: PlayerMonster; language: Language }
+type MonsterInfoProps = { monster: PlayerMonster; language: Language; onRelease?: () => void; releaseDisabled?: boolean }
 
-export function MonsterInfo({ monster, language }: MonsterInfoProps): JSX.Element {
+export function MonsterInfo({ monster, language, onRelease, releaseDisabled = false }: MonsterInfoProps): JSX.Element {
   const text = translations[language]
   const name = language === 'es' ? monster.nameEs : monster.nameEn
   const types: Record<string, string> = {
@@ -27,12 +27,13 @@ export function MonsterInfo({ monster, language }: MonsterInfoProps): JSX.Elemen
   ]
 
   return (
-    <div className="grid grid-cols-[minmax(0,35%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-purple-400/40 bg-[#171925]">
+    <div className="relative grid grid-cols-[minmax(0,35%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-purple-400/40 bg-[#171925]">
+      {onRelease && <button type="button" onClick={onRelease} disabled={releaseDisabled} aria-label={text.release} className="absolute right-1 top-1 flex min-h-7 min-w-7 items-center justify-center rounded border border-purple-300/50 disabled:opacity-40 hover:cursor-pointer hover:scale-105"><img src="/icons/release_icon.png" alt="" className="h-4 object-contain" /></button>}
       <div className='bg-[#0f0c16]'>
         <MonsterImage src={monster.imagePath} alt="" className="h-40 w-full self-center -scale-x-100 object-contain sm:h-56" />
       </div>
       <div className="min-w-0 space-y-3 p-2 sm:p-4">
-        <h3 className="break-words text-2xl">{name}</h3>
+        <h3 className={`break-words text-xl ${onRelease ? 'pr-11' : ''}`}>{name}</h3>
         <div className="flex flex-wrap items-center gap-2">
           <span aria-label={`${text.tierLabel}: ${tiers[monster.tier]}`}><TierTag tier={tiers[monster.tier]} /></span>
           <TypeTag type={monster.type} label={typeLabel} textVisible={true}/>
