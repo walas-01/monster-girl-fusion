@@ -5,9 +5,13 @@ import { createApp } from './app.ts';
 import { openDatabase } from './database/database.ts';
 import { runMigrations } from './database/migrations.ts';
 import { readAuthSettings } from './auth.ts';
+
+// ------ routers -------------------------------
 import { createAuthRouter } from './routes/auth.ts';
 import { createPlayerRouter } from './routes/player.ts';
 import { createMonsterRouter } from './routes/monsters.ts';
+import { createEggRouter } from './routes/eggs.ts';
+
 import { createSessionMiddleware } from './session-middleware.ts';
 
 export function readPort(value: string | undefined) { // verifica que puerto sea un numero apropiado
@@ -122,9 +126,10 @@ export async function startServer() {
     const authRouter = createAuthRouter(database, authSettings, sessionMiddleware);
     const playerRouter = createPlayerRouter(database, sessionMiddleware);
     const monsterRouter = createMonsterRouter(database, sessionMiddleware, authSettings);
+    const eggRouter = createEggRouter(database, sessionMiddleware, authSettings);
 
 
-    server = createServer(createApp(authRouter, authSettings.trustProxy, playerRouter, monsterRouter));
+    server = createServer(createApp(authRouter, authSettings.trustProxy, playerRouter, monsterRouter, eggRouter));
     server.listen(port);
     await once(server, 'listening');
 

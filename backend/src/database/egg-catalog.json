@@ -1,0 +1,8 @@
+{
+  "eggs": [
+    { "tier": 1, "image_path": "eggs/egg_tier_1.png", "incubation_minutes": [1, 1, 1, 1, 1, 1] },
+    { "tier": 2, "image_path": "eggs/egg_tier_2.png", "incubation_minutes": [10, 5, 2, 1, 1, 1] },
+    { "tier": 3, "image_path": "eggs/egg_tier_3.png", "incubation_minutes": [30, 20, 5, 2, 1, 1] },
+    { "tier": 4, "image_path": "eggs/egg_tier_4.png", "incubation_minutes": [120, 60, 45, 20, 5, 1] }
+  ]
+}

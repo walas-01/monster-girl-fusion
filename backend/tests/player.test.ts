@@ -13,6 +13,7 @@ import { runMigrations } from '../src/database/migrations.ts';
 import { createAuthRouter } from '../src/routes/auth.ts';
 import { createPlayerRouter } from '../src/routes/player.ts';
 import { createMonsterRouter } from '../src/routes/monsters.ts';
+import { createEggRouter } from '../src/routes/eggs.ts';
 import { createSessionMiddleware } from '../src/session-middleware.ts';
 import { createMonster } from '../src/services/monsters.ts';
 
@@ -34,6 +35,7 @@ async function fixture(context: TestContext, production = false) {
   const auth = createAuthRouter(database, settings, sharedSession);
   const player = createPlayerRouter(database, sharedSession);
   const monsters = createMonsterRouter(database, sharedSession, settings);
+  const eggs = createEggRouter(database, sharedSession, settings);
 
   // Test-only session setup; the application exposes no such endpoint.
   auth.post('/test-session/:kind', (req, res, next) => {
@@ -48,7 +50,7 @@ async function fixture(context: TestContext, production = false) {
     });
   });
 
-  const server = createServer(createApp(auth, settings.trustProxy, player, monsters));
+  const server = createServer(createApp(auth, settings.trustProxy, player, monsters, eggs));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   context.after(async () => {
@@ -482,4 +484,179 @@ test('simultaneous fusion requests for the same pair create only one result', as
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 404]);
   assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(firstId), 1);
   assert.equal(f.database.prepare('SELECT species_id FROM monsters WHERE user_id = ?').pluck().get(firstId), 'result');
+});
+
+const firstEgg = '00000000-0000-4000-8000-000000000021';
+const secondEgg = '00000000-0000-4000-8000-000000000022';
+
+async function eggApiFixture(context: TestContext) {
+  const f = await fixture(context);
+  f.addUser(firstId, 'First', 3, 4, 5);
+  f.addUser(secondId, 'Second', 7, 8, 9);
+  const addType = f.database.prepare('INSERT INTO egg_types VALUES (?, ?, 1, 1, 1, 1, 1, 1)');
+  for (let tier = 1; tier <= 4; tier++) addType.run(tier, `/eggs/${tier}.png`);
+  const addSpecies = f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  addSpecies.run('alpha', 1, 'normal', null, 40, 10, 5, 2, '/alpha.png', 'Alpha', 'Alfa');
+  addSpecies.run('beta', 1, 'normal', null, 40, 10, 5, 2, '/beta.png', 'Beta', 'Beta');
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, ?, ?, ?)').run(firstEgg, firstId, 1, 1, 1);
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, ?, ?, ?)').run(secondEgg, secondId, 2, 1, 1);
+  const firstCookie = await f.sessionCookie('first');
+  const secondCookie = await f.sessionCookie('second');
+  const csrfResponse = await f.request('/api/auth/csrf', firstCookie);
+  const { csrfToken } = await csrfResponse.json() as { csrfToken: string };
+  async function mutate(id: string, action: string, options: { cookie?: string; origin?: string; csrf?: string } = {}) {
+    return fetch(`${f.base}/api/eggs/${id}/${action}`, {
+      method: 'POST',
+      headers: {
+        Cookie: options.cookie ?? firstCookie,
+        Origin: options.origin ?? 'http://localhost:5173',
+        'X-CSRF-Token': options.csrf ?? csrfToken,
+        Connection: 'close',
+      },
+    });
+  }
+  return { ...f, firstCookie, secondCookie, csrfToken, mutate };
+}
+
+test('egg list returns only session-owned eggs, capacity and server time without caching', async context => {
+  const f = await eggApiFixture(context);
+  const before = Date.now();
+  const response = await f.request('/api/eggs?userId=' + secondId, f.firstCookie);
+  const data = await response.json() as { eggs: unknown[]; capacity: number; serverTime: number };
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(data.eggs, [{ id: firstEgg, tier: 1, imagePath: '/eggs/1.png', createdAt: 1, readyAt: 1 }]);
+  assert.equal(data.capacity, 4);
+  assert.ok(data.serverTime >= before && data.serverTime <= Date.now());
+  const second = await f.request('/api/eggs', f.secondCookie);
+  const secondData = await second.json() as { eggs: { id: string }[] };
+  assert.deepEqual(secondData.eggs.map(egg => egg.id), [secondEgg]);
+});
+
+test('egg routes require session, origin and CSRF, and do not expose test grant', async context => {
+  const f = await eggApiFixture(context);
+  const before = f.database.prepare('SELECT * FROM eggs ORDER BY id').all();
+  const anonymous = await f.request('/api/eggs');
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.headers.get('cache-control'), 'no-store');
+  const pending = await f.sessionCookie('pending');
+  assert.equal((await f.request('/api/eggs', pending)).status, 401);
+  for (const action of ['hatch', 'discard']) {
+    for (const options of [{ cookie: '' }, { origin: '' }, { origin: 'https://evil.example' }, { csrf: '' }, { csrf: 'invalid' }]) {
+      const response = await f.mutate(firstEgg, action, options);
+      assert.equal(response.status, options.cookie === '' ? 401 : 403);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+  }
+  const pendingCsrf = await (await f.request('/api/auth/csrf', pending)).json() as { csrfToken: string };
+  assert.equal((await f.mutate(firstEgg, 'hatch', { cookie: pending, csrf: pendingCsrf.csrfToken })).status, 401);
+  assert.equal((await f.mutate(firstEgg, 'discard', { cookie: pending, csrf: pendingCsrf.csrfToken })).status, 401);
+  const grant = await fetch(`${f.base}/api/eggs/grant`, { method: 'POST', headers: { Cookie: f.firstCookie, Connection: 'close' } });
+  assert.equal(grant.status, 404);
+  f.database.prepare('UPDATE sessions SET expires_at = 1').run();
+  assert.equal((await f.request('/api/eggs', f.firstCookie)).status, 401);
+  assert.equal((await f.mutate(firstEgg, 'hatch')).status, 401);
+  assert.deepEqual(f.database.prepare('SELECT * FROM eggs ORDER BY id').all(), before);
+});
+
+test('egg mutations validate IDs, ownership, readiness, capacity and missing hatch data', async context => {
+  const f = await eggApiFixture(context);
+  const invalid = await f.mutate('invalid', 'hatch');
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), { error: { code: 'INVALID_INPUT', message: 'A valid egg ID is required.' } });
+  const foreign = await f.mutate(secondEgg, 'hatch');
+  const missing = await f.mutate('00000000-0000-4000-8000-000000000099', 'hatch');
+  assert.equal(foreign.status, 404);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await foreign.json(), await missing.json());
+  assert.equal((await f.mutate(secondEgg, 'discard')).status, 404);
+  f.database.prepare('UPDATE eggs SET ready_at = ? WHERE id = ?').run(Date.now() + 60000, firstEgg);
+  const notReady = await f.mutate(firstEgg, 'hatch');
+  assert.equal(notReady.status, 409);
+  assert.equal((await notReady.json() as { error: { code: string } }).error.code, 'EGG_NOT_READY');
+  f.database.prepare('UPDATE eggs SET ready_at = 1 WHERE id = ?').run(firstEgg);
+  const insert = f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, 40, 10, 5, 2, 0, 1)');
+  for (let i = 0; i < 8; i++) insert.run(`00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`, firstId, 'alpha');
+  const full = await f.mutate(firstEgg, 'hatch');
+  assert.equal(full.status, 409);
+  assert.equal((await full.json() as { error: { code: string } }).error.code, 'MONSTER_CAPACITY_FULL');
+  f.database.prepare('UPDATE player_progress SET monster_capacity_level = 1 WHERE user_id = ?').run(firstId);
+  f.database.prepare('UPDATE monster_species SET tier = 2').run();
+  const noSpecies = await f.mutate(firstEgg, 'hatch');
+  assert.equal(noSpecies.status, 503);
+  assert.equal((await noSpecies.json() as { error: { code: string } }).error.code, 'NO_ELIGIBLE_SPECIES');
+  f.database.prepare('DELETE FROM egg_types WHERE tier = 4').run();
+  const noCatalog = await f.request('/api/eggs', f.firstCookie);
+  assert.equal(noCatalog.status, 503);
+  assert.equal((await noCatalog.json() as { error: { code: string } }).error.code, 'CATALOG_UNAVAILABLE');
+  assert.equal((await f.mutate(firstEgg, 'discard')).status, 503);
+  assert.equal(f.database.prepare('SELECT count(*) FROM eggs WHERE id = ?').pluck().get(firstEgg), 1);
+});
+
+test('hatch returns persisted monster and concurrent attempts cannot consume an egg twice', async context => {
+  const f = await eggApiFixture(context);
+  const responses = await Promise.all([f.mutate(firstEgg, 'hatch'), f.mutate(firstEgg, 'hatch')]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 404]);
+  for (const response of responses) assert.equal(response.headers.get('cache-control'), 'no-store');
+  const success = responses.find(response => response.status === 200);
+  assert.ok(success);
+  const { monster } = await success.json() as { monster: { id: string; speciesId: string; maxHp: number; atk: number; spd: number; aim: number } };
+  assert.ok(['alpha', 'beta'].includes(monster.speciesId));
+  assert.deepEqual(f.database.prepare('SELECT species_id AS speciesId, max_hp AS maxHp, atk, spd, aim FROM monsters WHERE id = ? AND user_id = ?').get(monster.id, firstId), {
+    speciesId: monster.speciesId, maxHp: monster.maxHp, atk: monster.atk, spd: monster.spd, aim: monster.aim,
+  });
+  assert.equal(f.database.prepare('SELECT count(*) FROM eggs WHERE id = ?').pluck().get(firstEgg), 0);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(firstId), 1);
+});
+
+test('discard returns actual rewards and concurrent attempts cannot reward twice', async context => {
+  const f = await eggApiFixture(context);
+  const responses = await Promise.all([f.mutate(firstEgg, 'discard'), f.mutate(firstEgg, 'discard')]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 404]);
+  const success = responses.find(response => response.status === 200);
+  assert.ok(success);
+  assert.equal(success.headers.get('cache-control'), 'no-store');
+  const { resources } = await success.json() as { resources: { crystals: number; mushrooms: number; souls: number } };
+  for (const value of Object.values(resources)) assert.ok([0, 2, 4, 6].includes(value));
+  assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), {
+    crystals: 3 + resources.crystals, mushrooms: 4 + resources.mushrooms, souls: 5 + resources.souls,
+  });
+  assert.equal(f.database.prepare('SELECT count(*) FROM eggs WHERE id = ?').pluck().get(firstEgg), 0);
+});
+
+test('concurrent hatch and discard cannot both consume the same egg', async context => {
+  const f = await eggApiFixture(context);
+  const responses = await Promise.all([f.mutate(firstEgg, 'hatch'), f.mutate(firstEgg, 'discard')]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 404]);
+  const monsterCount = f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(firstId);
+  assert.equal(monsterCount, responses[0].status === 200 ? 1 : 0);
+  assert.equal(f.database.prepare('SELECT count(*) FROM eggs WHERE id = ?').pluck().get(firstEgg), 0);
+  if (responses[0].status === 200) {
+    assert.deepEqual(f.database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId), { crystals: 3, mushrooms: 4, souls: 5 });
+  }
+});
+
+test('egg HTTP failures are safe and roll back the mutation', async context => {
+  const f = await eggApiFixture(context);
+  f.database.exec("CREATE TRIGGER fail_hatch_http BEFORE INSERT ON monsters BEGIN SELECT RAISE(ABORT, 'private failure'); END");
+  const response = await f.mutate(firstEgg, 'hatch');
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } });
+  assert.equal(f.database.prepare('SELECT count(*) FROM eggs WHERE id = ?').pluck().get(firstEgg), 1);
+  assert.equal(f.database.prepare('SELECT count(*) FROM monsters WHERE user_id = ?').pluck().get(firstId), 0);
+});
+
+test('egg routes retain production HTTPS and explicitly trusted proxy behavior', async context => {
+  const f = await fixture(context, true);
+  f.addUser(firstId, 'First', 0, 0, 0);
+  const addType = f.database.prepare('INSERT INTO egg_types VALUES (?, ?, 1, 1, 1, 1, 1, 1)');
+  for (let tier = 1; tier <= 4; tier++) addType.run(tier, `/eggs/${tier}.png`);
+  const cookie = await f.sessionCookie('first');
+  const insecure = await fetch(`${f.base}/api/eggs`, { headers: { Cookie: cookie, Connection: 'close' } });
+  assert.equal(insecure.status, 403);
+  assert.equal(insecure.headers.get('cache-control'), 'no-store');
+  const secure = await f.request('/api/eggs', cookie);
+  assert.equal(secure.status, 200);
+  assert.deepEqual((await secure.json() as { eggs: unknown[] }).eggs, []);
 });

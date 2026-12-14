@@ -25,7 +25,7 @@ export function handleError(
 
 
 
-export function createApp(authRouter?: Router, trustProxy: string[] = [], playerRouter?: Router, monsterRouter?: Router) {
+export function createApp(authRouter?: Router, trustProxy: string[] = [], playerRouter?: Router, monsterRouter?: Router, eggRouter?: Router) {
   const app = express();
 
   app.disable('x-powered-by'); // remueve cabezera que anuncia que uso Express
@@ -49,6 +49,9 @@ export function createApp(authRouter?: Router, trustProxy: string[] = [], player
   }
   if (monsterRouter) {
     app.use('/api/monsters', monsterRouter);
+  }
+  if (eggRouter) {
+    app.use('/api/eggs', eggRouter);
   }
 
   // Aquí van los routers mios?

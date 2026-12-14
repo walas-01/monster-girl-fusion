@@ -28,7 +28,7 @@ export function MonsterInfo({ monster, language }: MonsterInfoProps): JSX.Elemen
 
   return (
     <div className="grid grid-cols-[minmax(0,35%)_minmax(0,1fr)] overflow-hidden rounded-xl border border-purple-400/40 bg-[#171925]">
-      <div className='bg-[#191229]'>
+      <div className='bg-[#0f0c16]'>
         <MonsterImage src={monster.imagePath} alt="" className="h-40 w-full self-center -scale-x-100 object-contain sm:h-56" />
       </div>
       <div className="min-w-0 space-y-3 p-2 sm:p-4">

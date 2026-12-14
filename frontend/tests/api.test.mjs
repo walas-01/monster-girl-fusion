@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, completeUsername, fuseMonsters, getCsrfToken, getMonsterDetail, getPlayerMonsters, getPlayerSummary, getSession, signInWithGoogle, signOut } from '../src/api.ts'
+import { ApiError, completeUsername, discardEgg, fuseMonsters, getCsrfToken, getMonsterDetail, getPlayerEggs, getPlayerMonsters, getPlayerSummary, getSession, hatchEgg, signInWithGoogle, signOut } from '../src/api.ts'
 
 function mockFetch(context, responses) {
   const requests = []
@@ -17,6 +17,28 @@ function mockFetch(context, responses) {
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
+
+test('egg API validates inventory and sends protected mutations without a body', async (context) => {
+  const inventory = { eggs: [{ id: 'egg', tier: 1, imagePath: '/eggs/1.png', createdAt: 1, readyAt: 2 }], capacity: 4, serverTime: 1 }
+  const monster = { id: 'new', speciesId: 'species', nameEn: 'Name', nameEs: 'Nombre', tier: 1, type: 'feather', imagePath: '/test.png', maxHp: 10, atk: 1, spd: 1, aim: 1 }
+  const resources = { crystals: 1, mushrooms: 2, souls: 3 }
+  const requests = mockFetch(context, [jsonResponse(inventory), jsonResponse({ csrfToken: 'token' }), jsonResponse({ monster }), jsonResponse({ csrfToken: 'token' }), jsonResponse({ resources })])
+  assert.deepEqual(await getPlayerEggs(), inventory)
+  assert.equal((await hatchEgg('egg')).type, 'wings')
+  assert.deepEqual(await discardEgg('egg'), resources)
+  assert.equal(requests[2].url, '/api/eggs/egg/hatch')
+  assert.equal(requests[2].options.headers['X-CSRF-Token'], 'token')
+  assert.equal(requests[2].options.body, undefined)
+  assert.equal(requests[4].url, '/api/eggs/egg/discard')
+})
+
+test('egg API rejects invalid data and preserves mutation errors', async (context) => {
+  const requests = mockFetch(context, [jsonResponse({ eggs: [], capacity: -1, serverTime: 1 }), jsonResponse({ csrfToken: 'token' }), jsonResponse({ error: { code: 'EGG_NOT_READY' } }, 409), jsonResponse({ csrfToken: 'token' }), jsonResponse({ resources: { crystals: -1, mushrooms: 0, souls: 0 } })])
+  await assert.rejects(getPlayerEggs(), /Invalid egg inventory/)
+  await assert.rejects(hatchEgg('egg'), error => error instanceof ApiError && error.status === 409 && error.code === 'EGG_NOT_READY')
+  await assert.rejects(discardEgg('egg'), /Invalid discard response/)
+  assert.equal(requests.length, 5)
+})
 
 test('fusion sends instance IDs and CSRF token and validates the outcome', async (context) => {
   const monster = { id: 'new', speciesId: 'species', nameEn: 'Name', nameEs: 'Nombre', tier: 1, type: 'slime', imagePath: '/icons/test.png', maxHp: 10, atk: 1, spd: 1, aim: 12 }

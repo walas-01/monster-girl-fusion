@@ -136,6 +136,37 @@ node src/database/grant-test-monsters.mjs --database "C:\path\to\test.sqlite" --
 
 The importer upserts species and **replaces all recipes** with the JSON's recipes in one transaction; omitted species are retained. Empty monster arrays and invalid/conflicting recipes are rejected. Relative asset paths such as `monsters/slime.png` are stored as `/monsters/slime.png`; place the actual assets under `frontend/public/monsters/`. Existing instance stats, users and progress are not reset. Neither script runs at server startup or migrates storage. Granting test monsters adds one per species on every run and does not mark starters as granted; it rejects `NODE_ENV=production`, but that setting alone cannot prove the database is safe to use. Verify the selected path; do not deploy the test-grant tool. The JSON is not automatically copied to `dist`, so provide it explicitly. These tools were tested on disposable databases; Linux ARM64 remains unverified.
 
+### Manual egg catalog
+
+Migration 3 creates an empty `egg_types` table; it does not import data or alter existing eggs. Before starting the new backend against an existing database, stop the server and make a verified backup. After migration, import the four definitions explicitly into the selected database:
+
+```powershell
+npx --yes npm@12.2.2 run build
+node dist/database/import-egg-catalog.js --database "C:\path\to\test.sqlite" --catalog "src/database/egg-catalog.json"
+```
+
+The import validates exactly four distinct tiers, local image paths and six positive minute values per tier, then updates all four definitions in one transaction. It does not check that image files exist, delete eggs, modify their timestamps, or change monster recipes. Reimporting changes type images and durations for future eggs; existing egg timestamps remain unchanged. `eggs.tier` has no foreign key to `egg_types`; egg operations reject an incomplete catalog. The JSON is not copied to `dist`. Test against disposable storage first; the command above does not migrate the database or grant eggs. See `../specs/011-egg-page/plan.md`.
+
+After building and importing the egg catalog into a disposable database, grant test eggs locally:
+
+```powershell
+node src/database/grant-test-eggs.mjs --database "C:\path\to\test.sqlite" --username "YourTestUsername"
+```
+
+The command adds at most one egg of each tier, starting at tier 1, until the player's egg capacity is full; it reports how many were added. It requires the existing user, progress and all four egg types and rejects `NODE_ENV=production`. This setting does not prove a database is safe: verify the selected path. There is no HTTP test-grant endpoint; the egg frontend remains pending.
+
+### Egg HTTP contract
+
+These routes require an authenticated session, identify the owner from that session and return `Cache-Control: no-store`. Both POSTs require the allowed Origin and session CSRF token; neither needs a request body.
+
+| Method/path | Success response |
+| --- | --- |
+| GET `/api/eggs` | `{ eggs: [{ id, tier, imagePath, createdAt, readyAt }], capacity, serverTime }` |
+| POST `/api/eggs/:id/hatch` | `{ monster }` for the persisted monster. |
+| POST `/api/eggs/:id/discard` | `{ resources: { crystals, mushrooms, souls } }` with the amounts awarded. |
+
+Timestamps are milliseconds. Errors use the existing `{ error: { code, message } }` envelope: invalid ID is 400 `INVALID_INPUT`; an absent or foreign egg is 404 `NOT_FOUND`; an unready egg or full monster capacity is 409 `EGG_NOT_READY` or `MONSTER_CAPACITY_FULL`; missing catalog or eligible species is 503 `CATALOG_UNAVAILABLE` or `NO_ELIGIBLE_SPECIES`. Session, Origin and CSRF errors use the existing authentication responses; unexpected failures remain generic 500 `INTERNAL_ERROR`. A lost mutation response cannot be reconstructed with certainty and must not be retried automatically; see the approved recovery limits in the plan.
+
 | Variable | Default | Validation |
 | --- | --- | --- |
 | `PORT` | `3000` when absent | Digits representing a safe integer between 1 and 65535. Empty, whitespace, fractional, signed, exponent, hexadecimal, out-of-range, and trailing-junk values are rejected. |

@@ -1,0 +1,32 @@
+[     401ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://127.0.0.1:5188/node_modules/.vite/deps/react-dom_client.js?v=6570da47:15801
+[   27746ms] [LOG] [vite] server connection lost. Polling for restart... @ http://127.0.0.1:5188/@vite/client:1077
+[   55049ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_bottom.png:0
+[   55054ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_top.png:0
+[   55054ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_hp.png:0
+[   55054ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_atk.png:0
+[   55054ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_spd.png:0
+[   55054ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_aim.png:0
+[   59471ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_bottom.png:0
+[   59476ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_top.png:0
+[   59476ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_hp.png:0
+[   59476ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_atk.png:0
+[   59476ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_spd.png:0
+[   59476ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_aim.png:0
+[   65522ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_bottom.png:0
+[   65527ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_top.png:0
+[   65527ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_hp.png:0
+[   65527ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_atk.png:0
+[   65527ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_spd.png:0
+[   65527ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_aim.png:0
+[   72001ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_bottom.png:0
+[   72001ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_top.png:0
+[   72001ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_hp.png:0
+[   72001ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_atk.png:0
+[   72001ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_spd.png:0
+[   72001ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_aim.png:0
+[   80114ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_bottom.png:0
+[   80121ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/eggs/eggshell_top.png:0
+[   80121ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_hp.png:0
+[   80121ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_atk.png:0
+[   80121ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_spd.png:0
+[   80121ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://127.0.0.1:5188/icons/icon_aim.png:0

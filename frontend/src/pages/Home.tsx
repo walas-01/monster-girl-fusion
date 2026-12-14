@@ -161,10 +161,10 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
       }>
 
       {!checking && check.status === 'error' && <div className="space-y-2"><p role="alert">{text.monstersError}</p><button type="button" onClick={(): void => setAttempt((previous: number): number => previous + 1)} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>}
-      {!checking && check.status === 'ready' && monsters.length === 0 && <p>{text.noMonsters}</p>}
+      {!checking && check.status === 'ready' && monsters.length === 0 && <p className='m-auto text-sm text-slate-300'>{text.noMonsters}</p>}
       {monsters.length > 0 && (
         <div tabIndex={0} aria-label={text.myMonsters} dir="rtl" className="min-h-0 flex-1 overflow-y-auto">
-          <ul dir="ltr" className="grid grid-cols-1 gap-2 px-5">
+          <ul dir="ltr" className="grid grid-cols-1 gap-2 px-2">
             {monsters.map((monster: PlayerMonster): JSX.Element => {
               const name = language === 'es' ? monster.nameEs : monster.nameEn
               const stats = [
@@ -176,7 +176,9 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
               return (
 
                 <li key={monster.id} className="min-w-0">
-                  <button type="button" onClick={(event: MouseEvent<HTMLButtonElement>): void => { selectedButtonRef.current = event.currentTarget; setSelectedId(monster.id); setDetailAttempt((previous: number): number => previous + 1) }} aria-pressed={selectedId === monster.id} className={`tier-${tiers[monster.tier]} flex w-full min-w-0 items-center overflow-hidden rounded-lg border border-[#39374f] border-l-3 border-l-[var(--tier-color,#94a3b8)] bg-[#171925] text-left`}>
+                  <button type="button" onClick={(event: MouseEvent<HTMLButtonElement>): void => { selectedButtonRef.current = event.currentTarget; setSelectedId(monster.id); setDetailAttempt((previous: number): number => previous + 1) }} aria-pressed={selectedId === monster.id}
+                    className={`tier-${tiers[monster.tier]} flex w-full min-w-0 items-center overflow-hidden rounded-lg border border-[#39374f] border-l-3 border-l-[var(--tier-color,#94a3b8)] bg-[#171925] text-left hover:cursor-pointer hover:scale-101`}>
+                    
                     <MonsterImage src={monster.imagePath} alt="" className="h-20 w-20 shrink-0 object-cover" />
 
                     <div className="min-w-0 flex-1 px-2 py-1">
@@ -201,7 +203,10 @@ export function Home({ userId, language, onSessionChanged }: HomeProps): JSX.Ele
         </div>
       )}
     </ListSection>
-    {desktop && <aside aria-label={text.monsterDetails} aria-busy={Boolean(selectedId) && detailPending} tabIndex={0} className="min-h-0 min-w-0 overflow-y-auto"><MonsterDetail state={selectedId ? currentDetail : { status: 'empty' }} language={language} onRetry={retryDetail} onBack={closeDetail} /></aside>}
+    
+    {desktop && <aside aria-label={text.monsterDetails} aria-busy={Boolean(selectedId) && detailPending} tabIndex={0} className="min-h-0 min-w-0 overflow-y-auto">
+      <MonsterDetail state={selectedId ? currentDetail : { status: 'empty' }} language={language} onRetry={retryDetail} onBack={closeDetail} />
+    </aside>}
     {!desktop && selectedId && (
       <dialog ref={dialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); closeDetail() }} aria-labelledby="monster-details-heading" className="monster-detail-dialog m-0 h-[100svh] max-h-none w-full max-w-none border-0 bg-[#0d0f17] px-1 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-slate-100 backdrop:bg-black/70">
         <MonsterDetail state={currentDetail} language={language} onRetry={retryDetail} onBack={closeDetail} />

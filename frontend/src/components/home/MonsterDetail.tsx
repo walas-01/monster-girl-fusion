@@ -57,7 +57,7 @@ function MonsterDetailContent({ detail, language }: { detail: MonsterDetailData;
       <MonsterInfo monster={monster} language={language} />
 
       <ListSection title={text.fusionRecipe} headingId="fusion-recipe-heading" headingLevel="h1" icon="/icons/fusion_icon2.png">
-        {obtainedFrom.length === 0 && <p className='m-auto text-xm text-slate-300'>{text.noFusionRecipes}</p>}
+        {obtainedFrom.length === 0 && <p className='m-auto text-sm text-slate-300'>{text.noFusionRecipes}</p>}
         <ul className="space-y-5">
           {obtainedFrom.map((recipe: { parent1: MonsterSpecies; parent2: MonsterSpecies }, index: number): JSX.Element => (
             <RecipeRow key={index} first={recipe.parent1} second={recipe.parent2} result={monster} language={language} />
@@ -66,7 +66,7 @@ function MonsterDetailContent({ detail, language }: { detail: MonsterDetailData;
       </ListSection>
 
       <ListSection title={text.canFuseInto} headingId="fusion-results-heading" headingLevel="h1" icon="/icons/fusion_icon.png">
-        {canFuseInto.length === 0 && <p className='m-auto text-xs text-slate-300'>{text.noFusionResults}</p>}
+        {canFuseInto.length === 0 && <p className='m-auto text-sm text-slate-300'>{text.noFusionResults}</p>}
         <ul className="space-y-4">
           {canFuseInto.map((recipe: { result: MonsterSpecies }, index: number): JSX.Element => (
             <RecipeRow key={index} first={monster} second={null} result={recipe.result} language={language} />

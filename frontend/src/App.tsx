@@ -5,6 +5,7 @@ import { getInitialLanguage, saveLanguage, translations } from './i18n.ts'
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { Home } from './pages/Home.tsx'
 import { Fusion } from './pages/Fusion.tsx'
+import { Eggs } from './pages/Eggs.tsx'
 import { Login } from './pages/Login.tsx'
 import { GameLayout } from './GameLayout.tsx'
 import { ApiError, completeUsername, getSession, signInWithGoogle, signOut } from './api.ts'
@@ -181,7 +182,7 @@ export function App(): JSX.Element {
   const keepGameLayout = checking && sessionCheck?.status === 'ready'
     && sessionCheck.session.status === 'authenticated'
     && sessionCheck.attempt === sessionAttempt
-    && (location.pathname === '/' || location.pathname === '/fusion')
+    && (location.pathname === '/' || location.pathname === '/fusion' || location.pathname === '/eggs')
 
   const languageControl = (
     <div className="flex justify-between flex-wrap items-center gap-3 w-full">
@@ -212,17 +213,19 @@ export function App(): JSX.Element {
     )
   } else {
     const session = sessionCheck.session
-    gameHome = session.status === 'authenticated' && (location.pathname === '/' || location.pathname === '/fusion')
+    gameHome = session.status === 'authenticated' && (location.pathname === '/' || location.pathname === '/fusion' || location.pathname === '/eggs')
     routeContent = (
       <Routes>
         {session.status === 'authenticated' ? (
           <Route element={<GameLayout key={session.user.id} userId={session.user.id} username={session.user.username} language={language} languageControl={languageControl} onSignOut={handleSignOut} signOutFailed={signOutFailed === location.key} onSessionChanged={retrySession} checkingRoute={checking} />}>
             <Route path="/" element={<Home key={session.user.id} userId={session.user.id} language={language} onSessionChanged={retrySession} />} />
             <Route path="/fusion" element={<Fusion key={session.user.id} userId={session.user.id} language={language} onSessionChanged={retrySession} />} />
+            <Route path="/eggs" element={<Eggs key={session.user.id} userId={session.user.id} language={language} onSessionChanged={retrySession} />} />
           </Route>
         ) : <>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/fusion" element={<Navigate to="/login" replace />} />
+          <Route path="/eggs" element={<Navigate to="/login" replace />} />
         </>}
 
         <Route path="/login" element={session.status === 'authenticated' ? 

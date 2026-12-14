@@ -18,7 +18,7 @@ export function ListSection({ title, headingId, headingLevel, icon, sortControl,
 
   return (
     <section aria-labelledby={headingId} className={bordered ? 'space-y-3 rounded-xl border border-purple-400/30 bg-[#171925] p-3' : 'flex min-h-0 min-w-0 flex-1 flex-col gap-3'}>
-      <div className={bordered ? 'flex items-center justify-between gap-3' : 'flex flex-wrap items-center justify-between gap-3 border-t-2 border-x border-[#38344B] bg-[#171925] py-2 px-5 rounded-t-xl'}>
+      <div className={bordered ? 'flex items-center justify-between gap-3' : 'flex flex-wrap items-center justify-between gap-3 border-t-2 border-x border-[#38344B] bg-[#171925] py-2 px-2 rounded-t-xl'}>
         <div className="flex items-center gap-1">
           {icon && <img src={icon} alt="" className="h-8 w-8" />}
           {heading}

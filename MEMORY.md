@@ -2,6 +2,10 @@
 
 ## Current state
 
+- Fusion success now retains the selected parents in layout state for a CSS reveal: sprites approach, turn white and flash before the result and close button. Mocked browser checked success, Escape timing, reduced motion and no-recipe; 60 frontend tests pass but build/typecheck, lint and the lint regression fail on the pre-existing unused `duplicate` state in `pages/Fusion.tsx`, left unchanged. Real backend/browser animation and physical accessibility remain unverified.
+
+- Feature011 batches 1–3 implemented; batch 4 frontend includes separate egg card and layout recovery coordination. User reports disposable-SQLite testing worked for countdown, granting four eggs and same-tier hatch; presentation needs improvement. A CSS-only hatch reveal now uses the user's two aligned eggshell images after confirmed success; reduced motion shows the result immediately. Mocked browser checked shell separation, reveal and reduced motion; frontend build/typecheck/lint and 61 tests pass. Account switch/navigation during pending mutation and full accessibility remain unverified. No real DB migration/import/grant by the assistant; startup migrates configured DB, so back up and obtain authorization first. Deployed HTTPS and ARM64 unverified.
+
 - Feature010 implemented: fusion and the test-grant command share monster creation; HP/ATK/SPD now roll independently among integers within ±10% of base, AIM within nonnegative ±1. Existing monsters unchanged; no real DB grant or deletion was performed. Backend build/typecheck and 351 tests pass (2 Windows skips), including deterministic grant limits and rollback. Build before running the test-grant script because it imports `dist/`.
 
 - Frontend stat display now uses maximum bars HP 400, ATK 64, SPD 38 and AIM 13; AIM is shown consistently in Home and details as a rounded interpolation from 70% at 0 to 95% at 13, capped above 13. Mocked browser checked endpoints, intermediate value and maximum bars; backend combat rules are unchanged.

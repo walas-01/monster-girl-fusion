@@ -20,7 +20,7 @@ export function MonsterCard({ monster, language, hideUnknownType = false }: Mons
   if (!monster) {
     return (
       <div className="flex w-full flex-col items-center overflow-hidden rounded-lg border-2 border-purple-400/30 border-b-3 border-b-[var(--tier-color,#94a3b8)] bg-[#171925]">
-        <div className='bg-[#191229] w-full flex items-center justify-center'>
+        <div className='bg-[#0f0c16] w-full flex items-center justify-center'>
           <MonsterImage src="/monsters/default.png" alt="" className="h-17 w-17 shrink-0 object-cover" />
         </div>
         
@@ -39,7 +39,7 @@ export function MonsterCard({ monster, language, hideUnknownType = false }: Mons
   const typeLabel = Object.hasOwn(types, monster.type) ? types[monster.type] : monster.type
   return (
     <div className={`tier-${tiers[monster.tier]} flex w-full flex-col items-center overflow-hidden rounded-lg border-2 border-purple-400/30 border-b-3 border-b-[var(--tier-color,#94a3b8)] bg-[#171925]`}>
-      <div className='bg-[#191229] w-full flex items-center justify-center'>
+      <div className='bg-[#0f0c16] w-full flex items-center justify-center'>
         <MonsterImage src={monster.imagePath} alt="" className="h-17 w-17 shrink-0 object-cover" />
       </div>
 

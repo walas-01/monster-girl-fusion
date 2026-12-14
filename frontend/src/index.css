@@ -53,3 +53,247 @@ button:focus, input:focus, select:focus, textarea:focus {
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
 }
+
+/* Hatch animation: adjust duration, size and separation here. */
+.egg-dialog {
+  --hatch-duration: 4s;
+}
+
+.hatch-reveal {
+  --hatch-size: 220px;
+  --hatch-separation: 70px;
+  position: relative;
+}
+
+.hatch-animation {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hatch-reveal {
+    min-height: var(--hatch-size);
+  }
+
+  .hatch-animation {
+    display: grid;
+    position: absolute;
+    inset: 0;
+    place-items: center;
+    overflow: hidden;
+    pointer-events: none;
+    animation: hatch-vanish var(--hatch-duration) ease-out forwards;
+  }
+
+  .hatch-glow, .hatch-shell {
+    grid-area: 1 / 1;
+    width: min(var(--hatch-size), 75vw);
+    aspect-ratio: 1;
+  }
+
+  .hatch-glow {
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, #e9a5ff 24%, #a855f7 45%, transparent 70%);
+    filter: blur(18px);
+    animation: hatch-light var(--hatch-duration) ease-in-out forwards;
+  }
+
+  .hatch-shell {
+    display: grid;
+    animation: hatch-shake var(--hatch-duration) ease-in-out forwards;
+  }
+
+  .hatch-shell img {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .hatch-shell-top {
+    animation: hatch-top var(--hatch-duration) ease-in-out forwards;
+  }
+
+  .hatch-shell-bottom {
+    animation: hatch-bottom var(--hatch-duration) ease-in-out forwards;
+  }
+
+  .hatch-result {
+    animation: hatch-result var(--hatch-duration) ease-out backwards;
+  }
+
+  .hatch-close {
+    animation: hatch-close var(--hatch-duration) step-end backwards;
+  }
+}
+
+@keyframes hatch-shake {
+  /* At 4 seconds, each pause spans 12.5% (half a second). */
+  0%, 15%, 27.5%, 42.5%, 55%, 70%, 100% { transform: rotate(0deg); }
+  3%, 9%, 30.5%, 36.5%, 58%, 64% { transform: rotate(-5deg); }
+  6%, 12%, 33.5%, 39.5%, 61%, 67% { transform: rotate(5deg); }
+}
+
+@keyframes hatch-light {
+  0% { opacity: 0.15; transform: scale(0.7); }
+  55% { opacity: 0.45; transform: scale(1); }
+  80% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(1.4); }
+}
+
+@keyframes hatch-top {
+  0%, 65% { transform: translateY(0); }
+  100% { transform: translateY(calc(-1 * var(--hatch-separation))); }
+}
+
+@keyframes hatch-bottom {
+  0%, 65% { transform: translateY(0); }
+  100% { transform: translateY(var(--hatch-separation)); }
+}
+
+@keyframes hatch-vanish {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes hatch-result {
+  0%, 85% { opacity: 0; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes hatch-close {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
+/* Fusion reveal: size and timing can be adjusted independently of hatching. */
+.fusion-dialog {
+  --fusion-duration: 4s;
+}
+
+.fusion-reveal {
+  position: relative;
+}
+
+.fusion-animation {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fusion-reveal {
+    min-height: 220px;
+  }
+
+  .fusion-animation {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    animation: fusion-vanish var(--fusion-duration) ease-out forwards;
+  }
+
+  .fusion-parent {
+    position: absolute;
+    top: 50%;
+    width: 40%;
+    height: 80%;
+    animation-duration: var(--fusion-duration);
+    animation-timing-function: ease-in-out;
+    animation-fill-mode: forwards;
+  }
+
+  .fusion-parent-left {
+    left: 5%;
+    animation-name: fusion-left;
+  }
+
+  .fusion-parent-right {
+    right: 5%;
+    animation-name: fusion-right;
+  }
+
+  .fusion-parent img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+    animation: fusion-silhouette var(--fusion-duration) ease-in forwards;
+  }
+
+  .fusion-parent-left img {
+    transform: scaleX(-1);
+  }
+
+  .fusion-glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 55%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, #fff 15%, #e9d5ff 35%, transparent 70%);
+    filter: blur(14px);
+    animation: fusion-light var(--fusion-duration) ease-in forwards;
+  }
+
+  .fusion-result {
+    animation: fusion-result var(--fusion-duration) ease-out backwards;
+  }
+
+  .fusion-close {
+    animation: hatch-close var(--fusion-duration) step-end backwards;
+  }
+}
+
+@keyframes fusion-left {
+  from { transform: translate(0, -50%); }
+  to { transform: translate(60%, -50%); }
+}
+
+@keyframes fusion-right {
+  from { transform: translate(0, -50%); }
+  to { transform: translate(-60%, -50%); }
+}
+
+@keyframes fusion-silhouette {
+  0%, 15% { filter: brightness(1) invert(0); }
+  75%, 100% { filter: brightness(0) invert(1); }
+}
+
+@keyframes fusion-light {
+  0%, 25% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); }
+}
+
+@keyframes fusion-vanish {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes fusion-result {
+  0%, 80% { opacity: 0; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+
+
+@media (prefers-reduced-motion: no-preference) {
+  .resource-pop {
+    animation: resource-pop 500ms ease-out;
+  }
+}
+
+@keyframes resource-pop {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.2);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}

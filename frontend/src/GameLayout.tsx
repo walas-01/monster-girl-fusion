@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JSX, KeyboardEvent } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
-import { ApiError, fuseMonsters, getPlayerMonsters, getPlayerSummary, getSession } from './api.ts'
-import type { PlayerMonster, PlayerSummary } from './api.ts'
+import { ApiError, discardEgg, fuseMonsters, getPlayerEggs, getPlayerMonsters, getPlayerSummary, getSession, hatchEgg } from './api.ts'
+import type { EggInventory, EggResources, PlayerMonster, PlayerSummary } from './api.ts'
 import { translations } from './i18n.ts'
 import type { Language } from './i18n.ts'
 
@@ -10,15 +10,26 @@ type SummaryCheck =
   | { attempt: number; status: 'error' }
   | { attempt: number; status: 'ready'; summary: PlayerSummary }
 
-type FusionMessage = { kind: 'success'; monster: PlayerMonster } | { kind: 'no_recipe' | 'uncertain' | 'error' | 'stale' }
+type FusionMessage = { kind: 'success'; monster: PlayerMonster; parents: [PlayerMonster, PlayerMonster] } | { kind: 'no_recipe' | 'uncertain' | 'error' | 'stale' }
 type Recovery = { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; monsters: PlayerMonster[]; summary: PlayerSummary }
 export type FusionContext = {
   busy: boolean
   recovery: Recovery
   message: FusionMessage | null
-  fuse: (first: string, second: string) => void
+  fuse: (first: PlayerMonster, second: PlayerMonster) => void
   retryRecovery: () => void
   dismissMessage: () => void
+}
+
+type EggMessage = { kind: 'hatch'; monster: PlayerMonster } | { kind: 'discard'; resources: EggResources } | { kind: 'uncertain' | 'error' | 'notReady' | 'full' | 'unavailable' | 'stale' }
+type EggRecovery = { status: 'idle' | 'loading' | 'error' } | { status: 'ready'; inventory: EggInventory; receivedAt: number }
+export type EggContext = FusionContext & {
+  eggBusy: boolean
+  eggRecovery: EggRecovery
+  eggMessage: EggMessage | null
+  mutateEgg: (id: string, action: 'hatch' | 'discard') => void
+  retryEggRecovery: () => void
+  dismissEggMessage: () => void
 }
 
 type GameLayoutProps = {
@@ -44,6 +55,10 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   const [fusionMessage, setFusionMessage] = useState<FusionMessage | null>(null)
   const [recovery, setRecovery] = useState<Recovery>({ status: 'idle' })
   const fusionLock = useRef(false)
+  const eggLock = useRef(false)
+  const [eggBusy, setEggBusy] = useState(false)
+  const [eggRecovery, setEggRecovery] = useState<EggRecovery>({ status: 'idle' })
+  const [eggMessage, setEggMessage] = useState<EggMessage | null>(null)
   const active = useRef(true)
 
   useEffect((): (() => void) => {
@@ -78,16 +93,16 @@ export function GameLayout({ userId, username, language, languageControl, onSign
     }
   }
 
-  async function startFusion(first: string, second: string): Promise<void> {
-    if (fusionLock.current || recovery.status === 'loading' || recovery.status === 'error') return
+  async function startFusion(first: PlayerMonster, second: PlayerMonster): Promise<void> {
+    if (fusionLock.current || eggLock.current || eggRecovery.status === 'loading' || eggRecovery.status === 'error' || recovery.status === 'loading' || recovery.status === 'error') return
     fusionLock.current = true
     setFusionBusy(true)
     let shouldRecover = false
     try {
-      const result = await fuseMonsters(first, second)
+      const result = await fuseMonsters(first.id, second.id)
       if (!active.current) return
       if (result.outcome === 'success') {
-        setFusionMessage({ kind: 'success', monster: result.monster })
+        setFusionMessage({ kind: 'success', monster: result.monster, parents: [first, second] })
         shouldRecover = true
       } else {
         setFusionMessage({ kind: 'no_recipe' })
@@ -108,6 +123,83 @@ export function GameLayout({ userId, username, language, languageControl, onSign
       if (active.current) {
         setFusionBusy(false)
         if (shouldRecover) void recoverFusion()
+      }
+    }
+  }
+
+  // Keep recovery in the layout so navigation cannot cancel it.
+  async function recoverEggs(): Promise<void> {
+    if (eggLock.current) return
+    eggLock.current = true
+    setEggRecovery({ status: 'loading' })
+    try {
+      const [inventory, updatedSummary, monsters] = await Promise.all([getPlayerEggs(), getPlayerSummary(), getPlayerMonsters()])
+      if (!active.current) return
+      setEggRecovery({ status: 'ready', inventory, receivedAt: Date.now() })
+      // Fusion's retained snapshot must not overwrite the newer collection or summary.
+      setRecovery({ status: 'ready', monsters, summary: updatedSummary })
+    } catch (error) {
+      if (!active.current) return
+      if (error instanceof ApiError && error.status === 401) {
+        try {
+          const session = await getSession()
+          if (!active.current) return
+          if (session.status !== 'authenticated' || session.user.id !== userId) {
+            onSessionChanged()
+            return
+          }
+        } catch {
+          // A failed check does not prove the session changed.
+        }
+      }
+      setEggRecovery({ status: 'error' })
+    } finally {
+      eggLock.current = false
+    }
+  }
+
+  async function startEggMutation(id: string, action: 'hatch' | 'discard'): Promise<void> {
+    if (eggLock.current || fusionLock.current || recovery.status === 'loading' || recovery.status === 'error' || eggRecovery.status === 'loading' || eggRecovery.status === 'error') return
+    eggLock.current = true
+    setEggBusy(true)
+    let shouldRecover = false
+    try {
+      if (action === 'hatch') {
+        const monster = await hatchEgg(id)
+        if (active.current) setEggMessage({ kind: 'hatch', monster })
+      } else {
+        const resources = await discardEgg(id)
+        if (active.current) setEggMessage({ kind: 'discard', resources })
+      }
+      shouldRecover = true
+    } catch (error) {
+      if (!active.current) return
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionChanged()
+      } else if (error instanceof ApiError && (
+        (error.status === 400 && error.code === 'INVALID_INPUT') ||
+        (error.status === 403 && ['ORIGIN_REJECTED', 'INVALID_CSRF_TOKEN', 'HTTPS_REQUIRED'].includes(error.code)) ||
+        (error.status === 404 && error.code === 'NOT_FOUND') ||
+        (error.status === 409 && ['EGG_NOT_READY', 'MONSTER_CAPACITY_FULL'].includes(error.code)) ||
+        (error.status === 503 && ['CATALOG_UNAVAILABLE', 'NO_ELIGIBLE_SPECIES'].includes(error.code))
+      )) {
+        let kind: 'error' | 'notReady' | 'full' | 'unavailable' | 'stale' = 'error'
+        if (error.code === 'EGG_NOT_READY') kind = 'notReady'
+        if (error.code === 'MONSTER_CAPACITY_FULL') kind = 'full'
+        if (error.status === 503) kind = 'unavailable'
+        if (error.status === 404) kind = 'stale'
+        setEggMessage({ kind })
+        shouldRecover = error.status === 404 || error.code === 'EGG_NOT_READY'
+      } else {
+        // Never resend an operation whose response may have been lost.
+        setEggMessage({ kind: 'uncertain' })
+        shouldRecover = true
+      }
+    } finally {
+      eggLock.current = false
+      if (active.current) {
+        setEggBusy(false)
+        if (shouldRecover) void recoverEggs()
       }
     }
   }
@@ -180,6 +272,7 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   let summary = !checking && summaryCheck.status === 'ready' ? summaryCheck.summary : null
   if (recovery.status === 'loading' || recovery.status === 'error') summary = null
   if (recovery.status === 'ready') summary = recovery.summary
+  if (eggBusy || eggRecovery.status === 'loading' || eggRecovery.status === 'error') summary = null
   const resources = [
     { label: text.crystals, icon: '/icons/crystal_icon.png', amount: summary?.resources.crystals },
     { label: text.mushrooms, icon: '/icons/mushroom_icon.png', amount: summary?.resources.mushrooms },
@@ -187,18 +280,22 @@ export function GameLayout({ userId, username, language, languageControl, onSign
   ]
   const navigation = [
     { label: text.home, icon: '/icons/home_icon.png', path: '/' },
-    { label: text.eggs, icon: '/icons/egg_page_icon.png', path: null },
+    { label: text.eggs, icon: '/icons/egg_page_icon.png', path: '/eggs' },
     { label: text.fusion, icon: '/icons/fusion_icon.png', path: '/fusion' },
     { label: text.expeditions, icon: '/icons/expedition_page_icon.png', path: null },
   ]
 
-  let pageContent = <Outlet context={{ busy: fusionBusy, recovery, message: fusionMessage, fuse: (first: string, second: string): void => { void startFusion(first, second) }, retryRecovery: (): void => { void recoverFusion() }, dismissMessage: (): void => setFusionMessage(null) } satisfies FusionContext} />
+  let pageContent = <Outlet context={{ busy: fusionBusy, recovery, message: fusionMessage, fuse: (first: PlayerMonster, second: PlayerMonster): void => { void startFusion(first, second) }, retryRecovery: (): void => { void recoverFusion() }, dismissMessage: (): void => setFusionMessage(null), eggBusy, eggRecovery, eggMessage, mutateEgg: (id: string, action: 'hatch' | 'discard'): void => { void startEggMutation(id, action) }, retryEggRecovery: (): void => { void recoverEggs() }, dismissEggMessage: (): void => setEggMessage(null) } satisfies EggContext} />
   if (checkingRoute) {
     pageContent = <p role="status">{text.checkingSession}</p>
   } else if (location.pathname !== '/fusion' && (fusionBusy || recovery.status === 'loading')) {
     pageContent = <p role="status">{fusionBusy ? text.fusionWorking : text.fusionRecovering}</p>
   } else if (location.pathname !== '/fusion' && recovery.status === 'error') {
     pageContent = <div><p role="alert">{text.fusionRecoveryError}</p><button type="button" onClick={(): void => { void recoverFusion() }} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>
+  } else if (location.pathname !== '/eggs' && (eggBusy || eggRecovery.status === 'loading')) {
+    pageContent = <p role="status">{text.eggRecovering}</p>
+  } else if (location.pathname !== '/eggs' && eggRecovery.status === 'error') {
+    pageContent = <div><p role="alert">{text.eggRecoveryError}</p><button type="button" onClick={(): void => { void recoverEggs() }} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>
   }
 
   return (

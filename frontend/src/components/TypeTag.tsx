@@ -20,9 +20,9 @@ type TagConfig = {
 
 const monsterTagConfig: Record<MonsterType, TagConfig> = {
   fur: {
-    textColor: "text-orange-400",
-    borderColor: "border-orange-800",
-    iconColor: "bg-orange-400",
+    textColor: "text-amber-400",
+    borderColor: "border-amber-800",
+    iconColor: "bg-amber-400",
     bgColor: "",
     icon: "/icons/icon_type_fur.png",
   },
@@ -41,10 +41,10 @@ const monsterTagConfig: Record<MonsterType, TagConfig> = {
     icon: "/icons/icon_type_feather.png",
   },
   synthetic: {
-    textColor: "",
-    borderColor: "border-orange-600",
-    iconColor: "bg-orange-600",
-    bgColor: "bg-gray-700",
+    textColor: "text-indigo-200",
+    borderColor: "border-indigo-700",
+    iconColor: "bg-indigo-400",
+    bgColor: "",
     icon: "/icons/icon_type_synthetic.png",
   },
   normal: {
@@ -55,9 +55,9 @@ const monsterTagConfig: Record<MonsterType, TagConfig> = {
     icon: "/icons/icon_type_normal.png",
   },
   slime: {
-    textColor: "text-pink-300",
-    borderColor: "border-pink-700",
-    iconColor: "bg-pink-400",
+    textColor: "text-rose-300",
+    borderColor: "border-rose-500",
+    iconColor: "bg-rose-400",
     bgColor: "",
     icon: "/icons/icon_type_slime.png",
   },

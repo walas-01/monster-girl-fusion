@@ -145,6 +145,22 @@ ALTER TABLE enemy_species ADD COLUMN name_en TEXT NOT NULL CHECK (length(name_en
 ALTER TABLE enemy_species ADD COLUMN name_es TEXT NOT NULL CHECK (length(name_es) > 0);
 `,
   },
+  {
+    version: 3,
+    name: 'create_egg_types',
+    sql: `
+CREATE TABLE egg_types (
+  tier INT NOT NULL PRIMARY KEY CHECK (tier BETWEEN 1 AND 4),
+  image_path TEXT NOT NULL CHECK (length(image_path) BETWEEN 1 AND 255),
+  minutes_0 INTEGER NOT NULL CHECK (minutes_0 BETWEEN 1 AND 150119987579),
+  minutes_1 INTEGER NOT NULL CHECK (minutes_1 BETWEEN 1 AND 150119987579),
+  minutes_2 INTEGER NOT NULL CHECK (minutes_2 BETWEEN 1 AND 150119987579),
+  minutes_3 INTEGER NOT NULL CHECK (minutes_3 BETWEEN 1 AND 150119987579),
+  minutes_4 INTEGER NOT NULL CHECK (minutes_4 BETWEEN 1 AND 150119987579),
+  minutes_5 INTEGER NOT NULL CHECK (minutes_5 BETWEEN 1 AND 150119987579)
+) STRICT;
+`,
+  },
 ];
 
 type HistoryRow = {

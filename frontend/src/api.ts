@@ -61,6 +61,60 @@ export async function getPlayerMonsters(signal?: AbortSignal): Promise<PlayerMon
 
 export type FusionResult = { outcome: 'no_recipe' } | { outcome: 'success'; monster: PlayerMonster }
 
+// Egg inventory and mutations
+export type PlayerEgg = { id: string; tier: number; imagePath: string; createdAt: number; readyAt: number }
+export type EggInventory = { eggs: PlayerEgg[]; capacity: number; serverTime: number }
+export type EggResources = PlayerSummary['resources']
+
+export async function getPlayerEggs(signal?: AbortSignal): Promise<EggInventory> {
+  const response = await fetch('/api/eggs', { method: 'GET', signal })
+  await requireSuccessfulResponse(response)
+  const data: unknown = await response.json()
+  if (!data || typeof data !== 'object' || !('eggs' in data) || !Array.isArray(data.eggs) ||
+    !('capacity' in data) || typeof data.capacity !== 'number' || !Number.isSafeInteger(data.capacity) || data.capacity < 0 ||
+    !('serverTime' in data) || typeof data.serverTime !== 'number' || !Number.isSafeInteger(data.serverTime) || data.serverTime < 0 ||
+    !data.eggs.every((value: unknown): boolean => {
+      if (!value || typeof value !== 'object') return false
+      const egg = value as Record<string, unknown>
+      return typeof egg.id === 'string' && egg.id.length > 0 &&
+        typeof egg.tier === 'number' && Number.isInteger(egg.tier) && egg.tier >= 1 && egg.tier <= 4 &&
+        typeof egg.imagePath === 'string' && egg.imagePath.startsWith('/') && !egg.imagePath.startsWith('//') &&
+        typeof egg.createdAt === 'number' && Number.isSafeInteger(egg.createdAt) && egg.createdAt >= 0 &&
+        typeof egg.readyAt === 'number' && Number.isSafeInteger(egg.readyAt) && egg.readyAt >= egg.createdAt
+    })) throw new Error('Invalid egg inventory response')
+  return data as EggInventory
+}
+
+async function mutateEgg(id: string, action: 'hatch' | 'discard'): Promise<unknown> {
+  const csrfToken = await getCsrfToken()
+  const response = await fetch(`/api/eggs/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST', headers: { 'X-CSRF-Token': csrfToken },
+  })
+  await requireSuccessfulResponse(response)
+  return response.json() as Promise<unknown>
+}
+
+export async function hatchEgg(id: string): Promise<PlayerMonster> {
+  const data = await mutateEgg(id, 'hatch')
+  if (!data || typeof data !== 'object' || !('monster' in data) || !isPlayerMonster(data.monster)) {
+    throw new Error('Invalid hatch response')
+  }
+  return { ...data.monster, type: frontendMonsterType(data.monster.type) }
+}
+
+export async function discardEgg(id: string): Promise<EggResources> {
+  const data = await mutateEgg(id, 'discard')
+  if (!data || typeof data !== 'object' || !('resources' in data) || !data.resources || typeof data.resources !== 'object') {
+    throw new Error('Invalid discard response')
+  }
+  const resources = data.resources as Record<string, unknown>
+  if (!['crystals', 'mushrooms', 'souls'].every((key: string): boolean =>
+    typeof resources[key] === 'number' && Number.isSafeInteger(resources[key]) && (resources[key] as number) >= 0)) {
+    throw new Error('Invalid discard response')
+  }
+  return resources as EggResources
+}
+
 export async function fuseMonsters(firstMonsterId: string, secondMonsterId: string, signal?: AbortSignal): Promise<FusionResult> {
   const csrfToken = await getCsrfToken(signal)
   signal?.throwIfAborted()

@@ -306,10 +306,10 @@ for (const { entry, module, flags } of [
 
       try {
         if (round === 1) {
-          assert.equal(database.prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").pluck().get(), 9);
-          assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+          assert.equal(database.prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").pluck().get(), 10);
+          assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
 
-          for (const table of ['users', 'player_progress', 'sessions', 'monster_species', 'enemy_species', 'monsters', 'monster_recipes', 'eggs']) {
+          for (const table of ['users', 'player_progress', 'sessions', 'monster_species', 'enemy_species', 'monsters', 'monster_recipes', 'eggs', 'egg_types']) {
             assert.deepEqual(database.prepare(`SELECT * FROM ${table}`).all(), []);
           }
 
@@ -820,8 +820,8 @@ test('lifecycle: startup migrates before readiness and repeated shutdown closes 
 
   try {
     assert.equal(database.open, true);
-    assert.equal(database.prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").pluck().get(), 9);
-    assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+    assert.equal(database.prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").pluck().get(), 10);
+    assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
 
     const prepare = context.mock.method(Database.prototype, 'prepare');
     const loopbackHost = address.family === 'IPv6' ? '[::1]' : '127.0.0.1';
@@ -833,6 +833,13 @@ test('lifecycle: startup migrates before readiness and repeated shutdown closes 
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { status: 'ok' });
     assert.equal(prepare.mock.callCount(), 0);
+
+    const eggsResponse = await fetch(`http://${loopbackHost}:${address.port}/api/eggs`, {
+      headers: { Connection: 'close' },
+      signal: AbortSignal.timeout(2000),
+    });
+    assert.equal(eggsResponse.status, 401);
+    assert.equal(eggsResponse.headers.get('cache-control'), 'no-store');
 
     const firstShutdown = shutdown();
 

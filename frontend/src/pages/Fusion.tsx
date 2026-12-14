@@ -26,6 +26,7 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
   const [lastMessage, setLastMessage] = useState(fusion.message)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const fuseButtonRef = useRef<HTMLButtonElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLDivElement>(null)
 
   if (lastMessage !== fusion.message) {
@@ -133,15 +134,19 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <section aria-label={text.fusion} className={`flex shrink-0 flex-col items-center justify-center gap-2 rounded-xl border py-3 ${bothSelected ? 'border-purple-400 bg-[#211631] shadow-[0_0_14px_#a855f755]' : 'border-[#39374f] bg-[#171925]'}`}>
+        
         <div className="flex w-full items-center justify-center gap-2">
-          <div aria-label={selection.slots[0] ? undefined : text.emptyFusionSlot} className="min-w-0 flex-1 max-w-32"><MonsterCard monster={selection.slots[0]} language={language} hideUnknownType /></div>
+          <div aria-label={selection.slots[0] ? undefined : text.emptyFusionSlot} className="min-w-0 flex-1 max-w-32"><MonsterCard monster={selection.slots[0]} language={language} /></div>
           <span aria-label={text.plus} className="text-xl font-bold text-purple-300">+</span>
-          <div aria-label={selection.slots[1] ? undefined : text.emptyFusionSlot} className="min-w-0 flex-1 max-w-32"><MonsterCard monster={selection.slots[1]} language={language} hideUnknownType /></div>
+          <div aria-label={selection.slots[1] ? undefined : text.emptyFusionSlot} className="min-w-0 flex-1 max-w-32"><MonsterCard monster={selection.slots[1]} language={language} /></div>
         </div>
+
         <div className="min-w-0 text-center">
-          <button ref={fuseButtonRef} type="button" disabled={!bothSelected || blocked} onClick={(): void => { if (selection.slots[0] && selection.slots[1]) fusion.fuse(selection.slots[0].id, selection.slots[1].id) }} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 font-semibold ${bothSelected ? 'bg-purple-400 text-slate-950 shadow-[0_0_14px_#c084fc88]' : 'bg-slate-700 text-slate-300'}`}><img src="/icons/fusion_icon.png" alt="" className="h-6 w-6 object-contain" />{fusion.busy ? text.fusionWorking : text.fuse}</button>
+          <button ref={fuseButtonRef} type="button" disabled={!bothSelected || blocked} onClick={(): void => { if (selection.slots[0] && selection.slots[1]) fusion.fuse(selection.slots[0], selection.slots[1]) }} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 font-semibold ${bothSelected ? 'bg-purple-400 text-slate-950 shadow-[0_0_14px_#c084fc88] hover:scale-105' : 'bg-slate-700 text-slate-300'}`}><img src="/icons/fusion_icon.png" alt="" className="h-6 w-6 object-contain" />{fusion.busy ? text.fusionWorking : text.fuse}</button>
         </div>
+
       </section>
+
       <div ref={headingRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col"><ListSection title={text.selectMonsters} headingId="fusion-monsters-heading" headingLevel="h1" icon="/icons/mon_icon1.png" sortControl={
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">{text.sortMonsters}</span>
@@ -156,8 +161,7 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
         {fusion.recovery.status === 'error' && <div><p role="alert">{text.fusionRecoveryError}</p><button type="button" onClick={fusion.retryRecovery} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>}
         {fusion.recovery.status === 'idle' && checking && <p role="status">{text.loadingMonsters}</p>}
         {fusion.recovery.status === 'idle' && !checking && check.status === 'error' && <div className="space-y-2"><p role="alert">{text.monstersError}</p><button type="button" onClick={(): void => setAttempt((previous: number): number => previous + 1)} className="min-h-11 rounded border border-purple-400 px-3">{text.retry}</button></div>}
-        {((fusion.recovery.status === 'idle' && !checking && check.status === 'ready') || fusion.recovery.status === 'ready') && monsters.length === 0 && <p>{text.noMonsters}</p>}
-        {duplicate && <p role="status" className="text-sm text-purple-200">{text.sameSpeciesSelected}</p>}
+        {((fusion.recovery.status === 'idle' && !checking && check.status === 'ready') || fusion.recovery.status === 'ready') && monsters.length === 0 && <p className='m-auto text-sm text-slate-300'>{text.noMonsters}</p>}
         {monsters.length > 0 && (
           <div tabIndex={0} aria-label={text.selectMonsters} dir="rtl" className="min-h-0 flex-1 overflow-y-auto">
             <ul dir="ltr" className="grid grid-cols-3 gap-2 px-2 sm:grid-cols-4 lg:grid-cols-6">
@@ -165,7 +169,7 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
                 const selected = selection.slots.some((item: PlayerMonster | null): boolean => item?.id === monster.id)
                 return (
                   <li key={monster.id} className="min-w-0">
-                    <button type="button" disabled={blocked} onClick={(): void => selectMonster(monster)} aria-pressed={selected} className={`relative h-full w-full rounded-lg text-left [&>div]:h-full ${selected ? 'ring-2 ring-purple-400 shadow-[0_0_12px_#c084fc99]' : ''}`}>
+                    <button type="button" disabled={blocked} onClick={(): void => selectMonster(monster)} aria-pressed={selected} className={`hover:cursor-pointer hover:scale-102 relative h-full w-full rounded-lg text-left [&>div]:h-full ${selected ? 'ring-2 ring-purple-400 shadow-[0_0_12px_#c084fc99]' : ''}`}>
                       <MonsterCard monster={monster} language={language} />
                       {selected && <span aria-label={text.selectedMonster} className="absolute right-1 top-1 rounded-full bg-purple-300 px-1 text-xs font-bold text-slate-950">✓</span>}
                     </button>
@@ -176,10 +180,22 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
           </div>
         )}
       </ListSection></div>
-      {fusion.message && <dialog ref={dialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => { event.preventDefault(); closeResult() }} aria-labelledby="fusion-result-title" className="m-auto max-h-[90svh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-purple-400 bg-[#180d20] p-4 text-slate-100 backdrop:bg-black/70">
+      {fusion.message && <dialog ref={dialogRef} onCancel={(event: SyntheticEvent<HTMLDialogElement>): void => {
+        event.preventDefault()
+        if (fusion.message?.kind === 'success' && closeButtonRef.current && getComputedStyle(closeButtonRef.current).visibility === 'hidden') return
+        closeResult()
+      }} aria-labelledby="fusion-result-title" className="fusion-dialog m-auto max-h-[90svh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-purple-400 bg-[#180d20] p-4 text-slate-100 backdrop:bg-black/70">
         <h2 id="fusion-result-title" className="mb-4 text-center text-xl font-bold">{resultTitle}</h2>
-        {fusion.message.kind === 'success' && <MonsterInfo monster={fusion.message.monster} language={language} />}
-        <div className="mt-4 text-center"><button type="button" onClick={closeResult} className="min-h-11 rounded-lg bg-purple-400 px-5 font-semibold text-slate-950">{text.fusionBack}</button></div>
+        {fusion.message.kind === 'success' && <div className="fusion-reveal">
+          {/* The selected images are kept in the layout if the player navigates away. */}
+          <div className="fusion-animation" aria-hidden="true">
+            <div className="fusion-parent fusion-parent-left"><img src={fusion.message.parents[0].imagePath} alt="" /></div>
+            <div className="fusion-parent fusion-parent-right"><img src={fusion.message.parents[1].imagePath} alt="" /></div>
+            <div className="fusion-glow" />
+          </div>
+          <div className="fusion-result"><MonsterInfo monster={fusion.message.monster} language={language} /></div>
+        </div>}
+        <div className="mt-4 text-center"><button ref={closeButtonRef} type="button" onClick={closeResult} className={`min-h-11 rounded-lg bg-purple-400 px-5 font-semibold text-slate-950 ${fusion.message.kind === 'success' ? 'fusion-close' : ''}`}>{text.fusionBack}</button></div>
       </dialog>}
     </div>
   )
