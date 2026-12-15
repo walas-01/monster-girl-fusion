@@ -22,7 +22,7 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
   const [check, setCheck] = useState<MonsterCheck | null>(null)
   const [sort, setSort] = useState<SortOrder>('tierDescending')
   const [selection, setSelection] = useState<Selection>({ slots: [null, null], next: 0 })
-  const [duplicate, setDuplicate] = useState(false)
+  const [duplicateId, setDuplicateId] = useState<string | null>(null)
   const [lastMessage, setLastMessage] = useState(fusion.message)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const fuseButtonRef = useRef<HTMLButtonElement>(null)
@@ -33,7 +33,7 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
     setLastMessage(fusion.message)
     if (fusion.message?.kind === 'success' || fusion.message?.kind === 'uncertain' || fusion.message?.kind === 'stale') {
       setSelection({ slots: [null, null], next: 0 })
-      setDuplicate(false)
+      setDuplicateId(null)
     }
   }
 
@@ -85,14 +85,14 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
     if (selectedIndex !== -1) {
       slots[selectedIndex] = null
       setSelection({ slots, next: selection.next })
-      setDuplicate(false)
+      setDuplicateId(null)
       return
     }
     if (slots.some((item: PlayerMonster | null): boolean => item?.speciesId === monster.speciesId)) {
-      setDuplicate(true)
+      setDuplicateId(monster.id)
       return
     }
-    setDuplicate(false)
+    setDuplicateId(null)
     if (slots[0] === null) slots[0] = monster
     else if (slots[1] === null) slots[1] = monster
     else {
@@ -169,7 +169,7 @@ export function Fusion({ userId, language, onSessionChanged }: FusionProps): JSX
                 const selected = selection.slots.some((item: PlayerMonster | null): boolean => item?.id === monster.id)
                 return (
                   <li key={monster.id} className="min-w-0">
-                    <button type="button" disabled={blocked} onClick={(): void => selectMonster(monster)} aria-pressed={selected} className={`hover:cursor-pointer hover:scale-102 relative h-full w-full rounded-lg text-left [&>div]:h-full ${selected ? 'ring-2 ring-purple-400 shadow-[0_0_12px_#c084fc99]' : ''}`}>
+                    <button type="button" disabled={blocked} onClick={(): void => selectMonster(monster)} onAnimationEnd={(): void => setDuplicateId((current: string | null): string | null => current === monster.id ? null : current)} aria-pressed={selected} className={`hover:cursor-pointer hover:scale-102 relative h-full w-full rounded-lg text-left [&>div]:h-full ${duplicateId === monster.id ? 'fusion-duplicate-shake' : ''} ${selected ? 'ring-2 ring-purple-400 shadow-[0_0_12px_#c084fc99]' : ''}`}>
                       <MonsterCard monster={monster} language={language} />
                       {selected && <span aria-label={text.selectedMonster} className="absolute right-1 top-1 rounded-full bg-purple-300 px-1 text-xs font-bold text-slate-950">✓</span>}
                     </button>

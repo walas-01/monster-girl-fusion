@@ -1302,7 +1302,7 @@
     {
       "id": "ripper_girl",
       "name_en": "Grim Ripper",
-      "name_es": "Chica Parca",
+      "name_es": "Parca",
       "tier": 5,
       "type": "normal",
       "aspect": "vampiric",
@@ -1815,8 +1815,8 @@
     },
     {
       "id": "catgirl_egyptian",
-      "name_en": "Catgirl (Egyptian)",
-      "name_es": "Chica Gato (Egipcia)",
+      "name_en": "Egyptian Catgirl",
+      "name_es": "Gata Egipcia",
       "tier": 4,
       "type": "fur",
       "aspect": null,
@@ -1835,7 +1835,7 @@
     {
       "id": "dwarf_girl",
       "name_en": "Dwarf Girl",
-      "name_es": "Chica Enana",
+      "name_es": "Enana",
       "tier": 4,
       "type": "normal",
       "aspect": "gatherer",

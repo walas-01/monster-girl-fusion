@@ -54,6 +54,18 @@ button:focus, input:focus, select:focus, textarea:focus {
   to { transform: translateX(0); }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .fusion-duplicate-shake {
+    animation: fusion-duplicate-shake 350ms ease-in-out;
+  }
+}
+
+@keyframes fusion-duplicate-shake {
+  0%, 100% { transform: translateX(0); }
+  25%, 75% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+}
+
 /* Hatch animation: adjust duration, size and separation here. */
 .egg-dialog {
   --hatch-duration: 4s;

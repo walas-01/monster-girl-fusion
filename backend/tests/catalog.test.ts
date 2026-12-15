@@ -92,6 +92,130 @@ test('portable relative image paths are stored as root-relative frontend paths',
   assert.equal(f.database.prepare('SELECT image_path FROM monster_species WHERE id = ?').pluck().get('example_slime'), '/monsters/slime.png');
 });
 
+function enemyCatalog() {
+  function enemy(id: string, tier: number) {
+    return { id, name_en: id, name_es: `${id} es`, tier, type: 'normal', aspect: null as string | null, base_hp: 40, base_atk: 5, base_spd: 3, base_aim: 2, image_path: `enemies/${id}.png` };
+  }
+  return { enemies: [enemy('first', 1), enemy('second', 4)] };
+}
+
+function runEnemyImport(dbPath: string, jsonPath: string, compiled = false, confirm = true) {
+  const script = compiled ? '../dist/database/import-enemy-catalog.js' : '../src/database/import-enemy-catalog.ts';
+  const args = [fileURLToPath(new URL(script, import.meta.url)), '--database', dbPath, '--catalog', jsonPath];
+  if (confirm) args.push('--replace-enemies');
+  return spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
+}
+
+test('enemy catalog source and compiled imports synchronize definitions and preserve other domains', context => {
+  const f = fixture(context);
+  f.save(f.catalog);
+  assert.equal(f.run().status, 0);
+  const user = '00000000-0000-4000-8000-000000000001';
+  f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 5, 6, 7, 1)').run(user, 'subject', 'x@example.invalid', 'Player');
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(user);
+  f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, 42, 2, 3, 4, 0, 1)').run('00000000-0000-4000-8000-000000000002', user, 'example_slime');
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 1, 2)').run('00000000-0000-4000-8000-000000000003', user);
+  f.database.prepare("INSERT INTO sessions VALUES ('test-session', 100, '{}')").run();
+  const tables = ['users', 'player_progress', 'sessions', 'monster_species', 'monsters', 'monster_recipes', 'eggs', 'egg_types'];
+  const before = tables.map(table => f.database.prepare(`SELECT * FROM ${table}`).all());
+  const catalog = enemyCatalog();
+  f.save(catalog);
+  const first = runEnemyImport(f.dbPath, f.jsonPath);
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(f.database.prepare('SELECT id, difficulty, image_path FROM enemy_species ORDER BY id').all(), [
+    { id: 'first', difficulty: 1, image_path: '/enemies/first.png' },
+    { id: 'second', difficulty: 4, image_path: '/enemies/second.png' },
+  ]);
+  catalog.enemies[0].tier = 3;
+  catalog.enemies[0].name_es = 'Actualizado';
+  catalog.enemies[0].aspect = 'example';
+  catalog.enemies.splice(1, 1);
+  f.save(catalog);
+  const second = runEnemyImport(f.dbPath, f.jsonPath, true);
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(f.database.prepare('SELECT id, difficulty, name_es, aspect FROM enemy_species').all(), [{ id: 'first', difficulty: 3, name_es: 'Actualizado', aspect: 'example' }]);
+  const after = f.database.prepare('SELECT * FROM enemy_species').all();
+  assert.equal(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species').all(), after);
+  assert.deepEqual(tables.map(table => f.database.prepare(`SELECT * FROM ${table}`).all()), before);
+});
+
+test('enemy catalog rejects invalid inputs and missing replacement confirmation without changes', context => {
+  const f = fixture(context);
+  const catalog = enemyCatalog();
+  f.save(catalog);
+  assert.equal(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  const before = f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all();
+  const invalid: unknown[] = [null, {}, { enemies: [] }, { enemies: [catalog.enemies[0], catalog.enemies[0]] }];
+  for (const change of [
+    { id: '' }, { name_en: '' }, { name_es: null }, { tier: 0 }, { tier: 5 }, { tier: 1.5 },
+    { type: '' }, { aspect: '' }, { base_hp: 0 }, { base_atk: -1 }, { base_spd: 1.5 }, { base_aim: Number.MAX_SAFE_INTEGER + 1 },
+    { image_path: '' }, { image_path: '//external' }, { image_path: '../private.png' }, { image_path: 'enemies\\bad.png' }, { image_path: 'enemies/a.png?x' },
+  ]) {
+    const copy = structuredClone(catalog);
+    Object.assign(copy.enemies[0], change);
+    invalid.push(copy);
+  }
+  for (const value of invalid) {
+    f.save(value);
+    assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+    assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all(), before);
+  }
+  writeFileSync(f.jsonPath, '{');
+  assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  f.save(catalog);
+  assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath, false, false).status, 0);
+  assert.notEqual(runEnemyImport(f.dbPath + '.missing', f.jsonPath).status, 0);
+  assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all(), before);
+});
+
+test('enemy catalog rolls back updates when writes or removals fail', context => {
+  const f = fixture(context);
+  const catalog = enemyCatalog();
+  f.save(catalog);
+  assert.equal(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  const before = f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all();
+  catalog.enemies[0].name_en = 'Changed';
+  catalog.enemies.splice(1, 1);
+  f.save(catalog);
+  f.database.exec("CREATE TRIGGER fail_enemy_update BEFORE UPDATE ON enemy_species BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+  assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all(), before);
+  f.database.exec('DROP TRIGGER fail_enemy_update');
+  f.database.exec("CREATE TRIGGER fail_enemy_delete BEFORE DELETE ON enemy_species BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+  assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all(), before);
+  f.database.exec('DROP TRIGGER fail_enemy_delete');
+  f.database.exec('CREATE TRIGGER ignore_enemy_delete BEFORE DELETE ON enemy_species BEGIN SELECT RAISE(IGNORE); END');
+  assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all(), before);
+});
+
+test('enemy catalog honors foreign keys and rolls back when an omitted enemy is referenced', context => {
+  const f = fixture(context);
+  const catalog = enemyCatalog();
+  f.save(catalog);
+  assert.equal(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  f.database.exec("CREATE TABLE enemy_reference (enemy_id TEXT NOT NULL REFERENCES enemy_species(id) ON DELETE RESTRICT); INSERT INTO enemy_reference VALUES ('second')");
+  const before = f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all();
+  catalog.enemies[0].name_en = 'Changed';
+  catalog.enemies.pop();
+  f.save(catalog);
+  assert.notEqual(runEnemyImport(f.dbPath, f.jsonPath).status, 0);
+  assert.deepEqual(f.database.prepare('SELECT * FROM enemy_species ORDER BY id').all(), before);
+  assert.equal(f.database.prepare('SELECT enemy_id FROM enemy_reference').pluck().get(), 'second');
+});
+
+test('the provisional enemy JSON imports only into disposable storage', context => {
+  const f = fixture(context);
+  const example = fileURLToPath(new URL('../src/database/enemy-catalog.json', import.meta.url));
+  const result = runEnemyImport(f.dbPath, example);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(f.database.prepare('SELECT id, difficulty, image_path FROM enemy_species').all(), [
+    { id: 'example_enemy', difficulty: 1, image_path: '/enemies/example.png' },
+  ]);
+});
+
 function eggCatalog() {
   return { eggs: [1, 2, 3, 4].map(tier => ({ tier, image_path: `eggs/test-${tier}.png`, incubation_minutes: [1, 2, 3, 4, 5, 6] })) };
 }

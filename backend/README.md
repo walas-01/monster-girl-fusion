@@ -138,6 +138,19 @@ node src/database/grant-test-monsters.mjs --database "C:\path\to\test.sqlite" --
 
 The importer upserts species and **replaces all recipes** with the JSON's recipes in one transaction; omitted species are retained. Empty monster arrays and invalid/conflicting recipes are rejected. Relative asset paths such as `monsters/slime.png` are stored as `/monsters/slime.png`; place the actual assets under `frontend/public/monsters/`. Existing instance stats, users and progress are not reset. Neither script runs at server startup or migrates storage. Granting test monsters adds one per species on every run and does not mark starters as granted; it rejects `NODE_ENV=production`, but that setting alone cannot prove the database is safe to use. Verify the selected path; do not deploy the test-grant tool. The JSON is not automatically copied to `dist`, so provide it explicitly. These tools were tested on disposable databases; Linux ARM64 remains unverified.
 
+### Manual enemy catalog
+
+Edit `src/database/enemy-catalog.json`; its single `example_enemy` is a placeholder, not game content, and its example image is not provided. Each `enemies` entry has `id`, `name_en`, `name_es`, `tier` (1–4), `type`, `aspect` (text or null), `base_hp`, `base_atk`, `base_spd`, `base_aim` and `image_path`. The JSON `tier` is stored as `enemy_species.difficulty`. HP must be positive; the other stats must be nonnegative safe integers. Paths are local frontend asset paths; relative paths such as `enemies/example.png` are stored as `/enemies/example.png`. Place images under `frontend/public/`; the importer does not check whether files exist.
+
+**The JSON is the complete enemy catalog:** every successful import deletes existing enemy definitions omitted from it. An empty list is rejected. Stop the backend and other database clients, make a verified backup of any database to preserve, and review the complete JSON and destination path before importing. Test first with disposable storage:
+
+```powershell
+npx --yes npm@12.2.2 run build
+node dist/database/import-enemy-catalog.js --database "C:\path\to\test.sqlite" --catalog "src/database/enemy-catalog.json" --replace-enemies
+```
+
+The command requires the explicit replacement flag, an existing migrated database and a valid nonempty catalog. It validates before writing and performs updates and deletions in one transaction; failure rolls back all changes. It does not migrate the database, import automatically at startup or modify other game domains. The JSON is not copied to `dist`, so provide its path explicitly. Tests used disposable SQLite; Linux ARM64 remains unverified. See `../specs/013-enemy-catalog/plan.md`.
+
 ### Manual egg catalog
 
 Migration 3 creates an empty `egg_types` table; it does not import data or alter existing eggs. Before starting the new backend against an existing database, stop the server and make a verified backup. After migration, import the four definitions explicitly into the selected database:

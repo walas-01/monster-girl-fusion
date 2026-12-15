@@ -24,7 +24,7 @@ export function MonsterCard({ monster, language, hideUnknownType = false }: Mons
           <MonsterImage src="/monsters/default.png" alt="" className="h-17 w-17 shrink-0 object-cover" />
         </div>
         
-        <div className="w-full h-full gap-1 flex flex-col items-center justify-around p-1 [overflow-wrap:anywhere]">
+        <div className="w-full h-full gap-1 flex flex-col items-center text-center justify-around p-1 [overflow-wrap:anywhere]">
           <p className="text-center break-words text-xs font-semibold">{text.unknownMonster}</p>
           <div className="flex w-full items-center justify-around gap-1">
             <TierTag tier={'??'} />
@@ -38,12 +38,12 @@ export function MonsterCard({ monster, language, hideUnknownType = false }: Mons
   const name = language === 'es' ? monster.nameEs : monster.nameEn
   const typeLabel = Object.hasOwn(types, monster.type) ? types[monster.type] : monster.type
   return (
-    <div className={`tier-${tiers[monster.tier]} flex w-full flex-col items-center overflow-hidden rounded-lg border-2 border-purple-400/30 border-b-3 border-b-[var(--tier-color,#94a3b8)] bg-[#171925]`}>
+    <div className={`tier-${tiers[monster.tier]} flex  w-full flex-col items-center overflow-hidden rounded-lg border-2 border-purple-400/30 border-b-3 border-b-[var(--tier-color,#94a3b8)] bg-[#171925]`}>
       <div className='bg-[#0f0c16] w-full flex items-center justify-center'>
         <MonsterImage src={monster.imagePath} alt="" className="h-17 w-17 shrink-0 object-cover" />
       </div>
 
-      <div className="w-full h-full gap-1 flex flex-col items-center justify-around p-1 [overflow-wrap:anywhere]">
+      <div className="w-full h-full gap-1 flex flex-col items-center text-center justify-around p-1 [overflow-wrap:anywhere]">
         <p className="break-words text-xs font-semibold">{name}</p>
         <div className="flex w-full items-center justify-around gap-1">
           <TierTag tier={tiers[monster.tier]} />
