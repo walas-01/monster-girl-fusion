@@ -1,0 +1,9 @@
+{
+  "hazardous": 20,
+  "healer": 20,
+  "aggressive": 30,
+  "venomous": 25,
+  "big": 30,
+  "vampiric": 25,
+  "motherly": 1.3
+}

@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
-    "test": "node --test tests/app.test.ts tests/server.test.ts tests/database.test.ts tests/auth.test.ts tests/session-store.test.ts tests/auth-endpoints.test.ts tests/player.test.ts tests/catalog.test.ts tests/eggs.test.ts"
+    "test": "node --test tests/app.test.ts tests/server.test.ts tests/database.test.ts tests/auth.test.ts tests/session-store.test.ts tests/auth-endpoints.test.ts tests/player.test.ts tests/catalog.test.ts tests/eggs.test.ts tests/expeditions.test.ts"
   },
   "dependencies": {
     "better-sqlite3": "13.1.1",

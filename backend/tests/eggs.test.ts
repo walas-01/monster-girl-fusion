@@ -20,7 +20,7 @@ function fixture(context: TestContext) {
   runMigrations(database);
   context.after(() => { if (database.open) database.close(); rmSync(directory, { recursive: true, force: true }); });
   const addUser = database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 0, 0, 0, 1)');
-  const addProgress = database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)');
+  const addProgress = database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)');
   for (const [id, username] of [[user, 'First'], [other, 'Second']]) {
     addUser.run(id, username, `${username}@example.invalid`, username);
     addProgress.run(id);

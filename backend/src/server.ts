@@ -11,6 +11,7 @@ import { createAuthRouter } from './routes/auth.ts';
 import { createPlayerRouter } from './routes/player.ts';
 import { createMonsterRouter } from './routes/monsters.ts';
 import { createEggRouter } from './routes/eggs.ts';
+import { createExpeditionRouter } from './routes/expeditions.ts';
 
 import { createSessionMiddleware } from './session-middleware.ts';
 
@@ -127,9 +128,10 @@ export async function startServer() {
     const playerRouter = createPlayerRouter(database, sessionMiddleware);
     const monsterRouter = createMonsterRouter(database, sessionMiddleware, authSettings);
     const eggRouter = createEggRouter(database, sessionMiddleware, authSettings);
+    const expeditionRouter = createExpeditionRouter(database, sessionMiddleware, authSettings);
 
 
-    server = createServer(createApp(authRouter, authSettings.trustProxy, playerRouter, monsterRouter, eggRouter));
+    server = createServer(createApp(authRouter, authSettings.trustProxy, playerRouter, monsterRouter, eggRouter, expeditionRouter));
     server.listen(port);
     await once(server, 'listening');
 

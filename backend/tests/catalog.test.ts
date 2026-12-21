@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -41,7 +41,7 @@ test('source and compiled import update species, replace recipes and preserve ow
   assert.equal(f.run().status, 0);
   const id = '00000000-0000-4000-8000-000000000001';
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 5, 6, 7, 1)').run(id, 'subject', 'x@example.invalid', 'Player');
-  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(id);
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(id);
   f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, 42, 2, 3, 4, 0, 1)').run('00000000-0000-4000-8000-000000000002', id, 'example_slime');
   f.catalog.monsters[0].base_hp = 99;
   f.catalog.monsters[0].name_en = 'Changed';
@@ -112,7 +112,7 @@ test('enemy catalog source and compiled imports synchronize definitions and pres
   assert.equal(f.run().status, 0);
   const user = '00000000-0000-4000-8000-000000000001';
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 5, 6, 7, 1)').run(user, 'subject', 'x@example.invalid', 'Player');
-  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(user);
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(user);
   f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, 42, 2, 3, 4, 0, 1)').run('00000000-0000-4000-8000-000000000002', user, 'example_slime');
   f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 1, 2)').run('00000000-0000-4000-8000-000000000003', user);
   f.database.prepare("INSERT INTO sessions VALUES ('test-session', 100, '{}')").run();
@@ -206,14 +206,20 @@ test('enemy catalog honors foreign keys and rolls back when an omitted enemy is 
   assert.equal(f.database.prepare('SELECT enemy_id FROM enemy_reference').pluck().get(), 'second');
 });
 
-test('the provisional enemy JSON imports only into disposable storage', context => {
+test('the editable enemy JSON imports all its definitions into disposable storage', context => {
   const f = fixture(context);
   const example = fileURLToPath(new URL('../src/database/enemy-catalog.json', import.meta.url));
   const result = runEnemyImport(f.dbPath, example);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(f.database.prepare('SELECT id, difficulty, image_path FROM enemy_species').all(), [
-    { id: 'example_enemy', difficulty: 1, image_path: '/enemies/example.png' },
-  ]);
+  const catalog = JSON.parse(readFileSync(example, 'utf8')) as {
+    enemies: Array<{ id: string; tier: number; image_path: string }>;
+  };
+  const expected = catalog.enemies.map((enemy) => ({
+    id: enemy.id,
+    difficulty: enemy.tier,
+    image_path: enemy.image_path.startsWith('/') ? enemy.image_path : `/${enemy.image_path}`,
+  })).sort((first, second) => first.id < second.id ? -1 : first.id > second.id ? 1 : 0);
+  assert.deepEqual(f.database.prepare('SELECT id, difficulty, image_path FROM enemy_species ORDER BY id').all(), expected);
 });
 
 function eggCatalog() {
@@ -300,7 +306,7 @@ test('test egg command validates destination and grants only available lower tie
   assert.equal(runEggImport(f.dbPath, f.jsonPath).status, 0);
   const userId = '00000000-0000-4000-8000-000000000001';
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 5, 6, 7, 1)').run(userId, 'subject', 'x@example.invalid', 'Player');
-  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(userId);
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(userId);
   const script = fileURLToPath(new URL('../src/database/grant-test-eggs.mjs', import.meta.url));
   function run(args: string[], nodeEnv = 'test') {
     return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, NODE_ENV: nodeEnv } });
@@ -325,7 +331,7 @@ test('test egg command rejects incomplete catalog and rolls back a partial inser
   const f = fixture(context);
   const userId = '00000000-0000-4000-8000-000000000001';
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 0, 0, 0, 1)').run(userId, 'subject', 'x@example.invalid', 'Player');
-  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(userId);
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(userId);
   const script = fileURLToPath(new URL('../src/database/grant-test-eggs.mjs', import.meta.url));
   const run = () => spawnSync(process.execPath, [script, '--database', f.dbPath, '--username', 'Player'], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });
   assert.notEqual(run().status, 0);
@@ -342,7 +348,7 @@ test('test grant requires explicit existing storage and username, rejects produc
   assert.equal(f.run().status, 0);
   const userId = '00000000-0000-4000-8000-000000000001';
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 5, 6, 7, 1)').run(userId, 'subject', 'x@example.invalid', 'Player');
-  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(userId);
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(userId);
   const script = fileURLToPath(new URL('../src/database/grant-test-monsters.mjs', import.meta.url));
   function run(args: string[], nodeEnv = 'test', random?: number) {
     let command = [script, ...args];
@@ -373,7 +379,7 @@ test('test grant failure is atomic and an empty catalog is rejected', context =>
   const f = fixture(context);
   const userId = '00000000-0000-4000-8000-000000000001';
   f.database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 0, 0, 0, 1)').run(userId, 'subject', 'x@example.invalid', 'Player');
-  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(userId);
+  f.database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(userId);
   const script = fileURLToPath(new URL('../src/database/grant-test-monsters.mjs', import.meta.url));
   function run() {
     return spawnSync(process.execPath, [script, '--database', f.dbPath, '--username', 'Player'], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } });

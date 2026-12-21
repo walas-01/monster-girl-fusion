@@ -307,7 +307,7 @@ for (const { entry, module, flags } of [
       try {
         if (round === 1) {
           assert.equal(database.prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").pluck().get(), 10);
-          assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
+          assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
 
           for (const table of ['users', 'player_progress', 'sessions', 'monster_species', 'enemy_species', 'monsters', 'monster_recipes', 'eggs', 'egg_types']) {
             assert.deepEqual(database.prepare(`SELECT * FROM ${table}`).all(), []);
@@ -821,7 +821,7 @@ test('lifecycle: startup migrates before readiness and repeated shutdown closes 
   try {
     assert.equal(database.open, true);
     assert.equal(database.prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").pluck().get(), 10);
-    assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
+    assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
 
     const prepare = context.mock.method(Database.prototype, 'prepare');
     const loopbackHost = address.family === 'IPv6' ? '[::1]' : '127.0.0.1';

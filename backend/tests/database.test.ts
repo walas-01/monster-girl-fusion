@@ -495,6 +495,7 @@ test('current migrations create ten STRICT tables, seven explicit indexes and no
     { version: 1, name: 'create_initial_schema' },
     { version: 2, name: 'add_species_localized_names' },
     { version: 3, name: 'create_egg_types' },
+    { version: 4, name: 'add_expedition_party_size' },
   ]);
 });
 
@@ -528,6 +529,7 @@ const numericColumns = [
   { table: 'users', columns: ['crystals', 'mushrooms', 'souls', 'created_at'], min: 0, max: Number.MAX_SAFE_INTEGER },
   { table: 'player_progress', columns: ['monster_capacity_level', 'egg_capacity_level', 'incubation_speed_level', 'starters_granted_at'], min: 0, max: Number.MAX_SAFE_INTEGER },
   { table: 'player_progress', columns: ['highest_expedition_difficulty'], min: 1, max: 4 },
+  { table: 'player_progress', columns: ['max_party_size'], min: 1, max: 3 },
   { table: 'sessions', columns: ['expires_at'], min: 0, max: Number.MAX_SAFE_INTEGER },
   { table: 'monster_species', columns: ['tier'], min: 1, max: 6 },
   { table: 'enemy_species', columns: ['difficulty'], min: 1, max: 4 },
@@ -756,13 +758,13 @@ test('a new migration applies once without rewriting previous history or data', 
   const database = migratedDatabase(context);
   const before = database.prepare('SELECT * FROM schema_migrations').all();
   const definitions = [...migrations, {
-    version: 4, name: 'probe_next_version', sql: 'CREATE TABLE migration_probe (value INTEGER) STRICT;',
+    version: 5, name: 'probe_next_version', sql: 'CREATE TABLE migration_probe (value INTEGER) STRICT;',
   }];
 
   runMigrations(database, definitions);
-  assert.deepEqual(database.prepare('SELECT * FROM schema_migrations WHERE version <= 3').all(), before);
+  assert.deepEqual(database.prepare('SELECT * FROM schema_migrations WHERE version <= 4').all(), before);
   assert.deepEqual(database.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [
-    { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 },
+    { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 },
   ]);
 
   const snapshot = databaseSnapshot(database);
@@ -777,12 +779,12 @@ test('failure on a fresh database rolls back schema and the bootstrap history ta
 
   try {
     assert.throws(() => runMigrations(database, [...migrations, {
-      version: 4, name: 'probe_failure', sql: 'CREATE TABLE rollback_probe (id INTEGER); INVALID SQL;',
+      version: 5, name: 'probe_failure', sql: 'CREATE TABLE rollback_probe (id INTEGER); INVALID SQL;',
     }]));
     assert.deepEqual(database.prepare('SELECT name FROM sqlite_schema').all(), []);
     assert.equal(database.inTransaction, false);
     runMigrations(database);
-    assert.equal(database.prepare('SELECT count(*) FROM schema_migrations').pluck().get(), 3);
+    assert.equal(database.prepare('SELECT count(*) FROM schema_migrations').pluck().get(), 4);
   } finally {
     database.close();
   }
@@ -796,8 +798,8 @@ test('a failed pending batch rolls back every new version and preserves committe
   const before = databaseSnapshot(database);
 
   assert.throws(() => runMigrations(database, [...migrations,
-    { version: 4, name: 'probe_write', sql: 'UPDATE users SET crystals = 123; CREATE TABLE rollback_probe (id INTEGER);' },
-    { version: 5, name: 'probe_failure', sql: 'INVALID SQL;' },
+    { version: 5, name: 'probe_write', sql: 'UPDATE users SET crystals = 123; CREATE TABLE rollback_probe (id INTEGER);' },
+    { version: 6, name: 'probe_failure', sql: 'INVALID SQL;' },
   ]));
   assert.deepEqual(databaseSnapshot(database), before);
   assert.equal(database.inTransaction, false);
@@ -806,7 +808,7 @@ test('a failed pending batch rolls back every new version and preserves committe
 for (const sql of [
   'DELETE FROM schema_migrations',
   'DROP TABLE schema_migrations',
-  'UPDATE schema_migrations SET version = 4 WHERE version = 2',
+  'UPDATE schema_migrations SET version = 5 WHERE version = 2',
   "UPDATE schema_migrations SET name = 'changed' WHERE version = 1",
   "UPDATE schema_migrations SET sql_hash = replace(sql_hash, substr(sql_hash, 1, 1), 'z')",
 ]) {
@@ -826,13 +828,13 @@ for (const sql of [
 test('rejects gapped and newer history even when later migrations are available', (context) => {
   const database = migratedDatabase(context);
   const definitions = [...migrations,
-    { version: 4, name: 'probe_four', sql: 'SELECT 4;' },
     { version: 5, name: 'probe_five', sql: 'SELECT 5;' },
+    { version: 6, name: 'probe_six', sql: 'SELECT 6;' },
   ];
 
   runMigrations(database, definitions);
   assert.throws(() => runMigrations(database), /Incompatible migration history/);
-  database.exec('DELETE FROM schema_migrations WHERE version = 4');
+  database.exec('DELETE FROM schema_migrations WHERE version = 5');
 
   const before = databaseSnapshot(database);
 
@@ -909,7 +911,7 @@ test('compiled and source runners use identical schema and checksums', async (co
 
 test('history constraints reject invalid versions, names, hashes and timestamps', (context) => {
   const database = migratedDatabase(context);
-  const row = { version: 4, name: 'probe_history', sql_hash: 'a'.repeat(64), applied_at: 0 };
+  const row = { version: 5, name: 'probe_history', sql_hash: 'a'.repeat(64), applied_at: 0 };
   const cases = [
     { column: 'version', values: [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1] },
     { column: 'name', values: ['', 'x'.repeat(129)] },
@@ -985,7 +987,7 @@ test('domain primary keys prevent duplicate sessions, catalog entries and owned 
   }
 });
 
-test('no game initialization defaults are introduced except the tired deadline sentinel', (context) => {
+test('game initialization defaults include the tired deadline and temporary party size', (context) => {
   const database = migratedDatabase(context);
   const defaults = Object.keys(probeRows).flatMap((table) => {
     const columns = database.pragma(`table_info(${table})`) as { name: string; dflt_value: string | null }[];
@@ -995,7 +997,10 @@ test('no game initialization defaults are introduced except the tired deadline s
     }));
   });
 
-  assert.deepEqual(defaults, [{ column: 'monsters.tired_until', value: '0' }]);
+  assert.deepEqual(defaults, [
+    { column: 'player_progress.max_party_size', value: '3' },
+    { column: 'monsters.tired_until', value: '0' },
+  ]);
 });
 
 test('migration 2 upgrades empty legacy catalogs without changing version 1 history or player rows', (context) => {
@@ -1041,6 +1046,49 @@ test('failed migration 3 rolls back and preserves existing eggs and history', (c
   insertProbe(database, 'eggs', { ...probeRows.eggs, created_at: 123, ready_at: 456 });
   const before = databaseSnapshot(database);
   const broken = [...migrations.slice(0, 2), { ...migrations[2], sql: `${migrations[2].sql}\nINVALID SQL;` }];
+
+  assert.throws(() => runMigrations(database, broken));
+  assert.deepEqual(databaseSnapshot(database), before);
+  assert.equal(database.inTransaction, false);
+});
+
+test('migration 4 updates existing progress without changing sessions or previous history', (context) => {
+  const database = migratedDatabase(context, migrations.slice(0, 3));
+  insertProbe(database, 'users');
+  insertProbe(database, 'player_progress');
+  insertProbe(database, 'sessions');
+  const secondUser = '00000000-0000-4000-8000-000000000002';
+  insertProbe(database, 'users', { ...probeRows.users, id: secondUser, google_id: 'other', username: 'Other' });
+  insertProbe(database, 'player_progress', { ...probeRows.player_progress, user_id: secondUser, highest_expedition_difficulty: 3 });
+  const progress = database.prepare('SELECT * FROM player_progress').get() as ProbeRow;
+  const secondProgress = database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(secondUser) as ProbeRow;
+  const users = database.prepare('SELECT * FROM users ORDER BY id').all();
+  const sessions = database.prepare('SELECT * FROM sessions').all();
+  const history = database.prepare('SELECT * FROM schema_migrations ORDER BY version').all();
+
+  runMigrations(database);
+
+  assert.deepEqual(database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(progress.user_id), {
+    ...progress, highest_expedition_difficulty: 4, max_party_size: 3,
+  });
+  assert.deepEqual(database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(secondUser), {
+    ...secondProgress, highest_expedition_difficulty: 4, max_party_size: 3,
+  });
+  assert.deepEqual(database.prepare('SELECT * FROM users ORDER BY id').all(), users);
+  assert.deepEqual(database.prepare('SELECT * FROM sessions').all(), sessions);
+  assert.deepEqual(database.prepare('SELECT * FROM schema_migrations WHERE version <= 3 ORDER BY version').all(), history);
+  const snapshot = databaseSnapshot(database);
+  runMigrations(database);
+  assert.deepEqual(databaseSnapshot(database), snapshot);
+});
+
+test('failed migration 4 rolls back its schema and progress changes', (context) => {
+  const database = migratedDatabase(context, migrations.slice(0, 3));
+  insertProbe(database, 'users');
+  insertProbe(database, 'player_progress');
+  insertProbe(database, 'sessions');
+  const before = databaseSnapshot(database);
+  const broken = [...migrations.slice(0, 3), { ...migrations[3], sql: `${migrations[3].sql}\nINVALID SQL;` }];
 
   assert.throws(() => runMigrations(database, broken));
   assert.deepEqual(databaseSnapshot(database), before);

@@ -161,6 +161,15 @@ CREATE TABLE egg_types (
 ) STRICT;
 `,
   },
+  {
+    version: 4,
+    name: 'add_expedition_party_size',
+    sql: `
+ALTER TABLE player_progress ADD COLUMN max_party_size INTEGER NOT NULL DEFAULT 3
+  CHECK (max_party_size BETWEEN 1 AND 3);
+UPDATE player_progress SET highest_expedition_difficulty = 4;
+`,
+  },
 ];
 
 type HistoryRow = {

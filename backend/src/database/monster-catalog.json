@@ -2114,7 +2114,7 @@
       "image_path": "monsters/horror.png",
       "recipes": [
         {
-          "parent1": "dark_priest",
+          "parent1": "phantom",
           "parent2": "witch"
         }
       ]
@@ -2133,7 +2133,7 @@
       "image_path": "monsters/kraken.png",
       "recipes": [
         {
-          "parent1": "basilisk",
+          "parent1": "alien",
           "parent2": "aqua_ninfa"
         }
       ]
@@ -2152,7 +2152,7 @@
       "image_path": "monsters/anubis.png",
       "recipes": [
         {
-          "parent1": "seraphim",
+          "parent1": "angel",
           "parent2": "catgirl_egyptian"
         }
       ]

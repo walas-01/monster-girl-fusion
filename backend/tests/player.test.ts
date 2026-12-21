@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { Router } from 'express';
 import { createApp } from '../src/app.ts';
 import { createCsrfToken, readAuthSettings, setSessionDeadline } from '../src/auth.ts';
 import { openDatabase } from '../src/database/database.ts';
@@ -14,6 +15,7 @@ import { createAuthRouter } from '../src/routes/auth.ts';
 import { createPlayerRouter } from '../src/routes/player.ts';
 import { createMonsterRouter } from '../src/routes/monsters.ts';
 import { createEggRouter } from '../src/routes/eggs.ts';
+import { createExpeditionRouter } from '../src/routes/expeditions.ts';
 import { createSessionMiddleware } from '../src/session-middleware.ts';
 import { createMonster } from '../src/services/monsters.ts';
 import { releaseMonster } from '../src/services/monsters.ts';
@@ -22,7 +24,7 @@ import { getMonsterResource } from '../src/game/monsters.ts';
 const firstId = '00000000-0000-4000-8000-000000000001';
 const secondId = '00000000-0000-4000-8000-000000000002';
 
-async function fixture(context: TestContext, production = false) {
+async function fixture(context: TestContext, production = false, onExpeditionResponse?: (database: ReturnType<typeof openDatabase>, body: unknown) => void) {
   const directory = mkdtempSync(join(tmpdir(), 'monster-player-test-'));
   const database = openDatabase(join(directory, 'test.sqlite'), 'test');
   runMigrations(database);
@@ -38,6 +40,19 @@ async function fixture(context: TestContext, production = false) {
   const player = createPlayerRouter(database, sharedSession);
   const monsters = createMonsterRouter(database, sharedSession, settings);
   const eggs = createEggRouter(database, sharedSession, settings);
+  const expeditions = createExpeditionRouter(database, sharedSession, settings);
+  const expeditionTestRouter = Router();
+  if (onExpeditionResponse) {
+    expeditionTestRouter.use((req, res, next) => {
+      res.json = (body: unknown) => {
+        onExpeditionResponse(database, body);
+        res.socket?.destroy();
+        return res;
+      };
+      next();
+    });
+  }
+  expeditionTestRouter.use(expeditions);
 
   // Test-only session setup; the application exposes no such endpoint.
   auth.post('/test-session/:kind', (req, res, next) => {
@@ -52,7 +67,7 @@ async function fixture(context: TestContext, production = false) {
     });
   });
 
-  const server = createServer(createApp(auth, settings.trustProxy, player, monsters, eggs));
+  const server = createServer(createApp(auth, settings.trustProxy, player, monsters, eggs, expeditionTestRouter));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   context.after(async () => {
@@ -77,10 +92,111 @@ async function fixture(context: TestContext, production = false) {
   }
   function addUser(id: string, name: string, crystals: number, mushrooms: number, souls: number) {
     database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, name, `${name}@example.invalid`, name, crystals, mushrooms, souls, 1);
-    database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL)').run(id);
+    database.prepare('INSERT INTO player_progress VALUES (?, 0, 0, 0, 1, NULL, 3)').run(id);
   }
   return { database, base, request, sessionCookie, addUser };
 }
+
+async function expeditionFailureFixture(context: TestContext, onExpeditionResponse?: (database: ReturnType<typeof openDatabase>, body: unknown) => void) {
+  const f = await fixture(context, false, onExpeditionResponse);
+  f.addUser(firstId, 'First', 3, 4, 5);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 1000, 100, 10, '/icon.png', 'Test', 'Prueba');
+  const firstMonster = '00000000-0000-4000-8000-000000000011';
+  const secondMonster = '00000000-0000-4000-8000-000000000012';
+  const addMonster = f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  addMonster.run(firstMonster, firstId, 'species', 10, 1000, 100, 10, 0, 1);
+  addMonster.run(secondMonster, firstId, 'species', 10, 1000, 100, 10, 0, 1);
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 0, 10)')
+    .run('00000000-0000-4000-8000-000000000099', firstId);
+  f.database.prepare('INSERT INTO enemy_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('enemy', 1, 'normal', null, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo');
+  const cookie = await f.sessionCookie('first');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const send = () => fetch(`${f.base}/api/expeditions`, {
+    method: 'POST',
+    headers: { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' },
+    body: JSON.stringify({ monsterIds: [firstMonster, secondMonster], difficulty: 1 }),
+  });
+  const snapshot = () => ['users', 'player_progress', 'monsters', 'eggs'].map((table) => f.database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  return { ...f, firstMonster, secondMonster, send, snapshot };
+}
+
+test('expedition HTTP simulation failure rolls back and returns a safe error', async context => {
+  const f = await expeditionFailureFixture(context);
+  const before = f.snapshot();
+  let rolls = 0;
+  context.mock.method(Math, 'random', () => {
+    rolls++;
+    if (rolls === 4) throw new Error('private simulation failure');
+    return 0;
+  });
+
+  const response = await f.send();
+  assert.equal(rolls, 4);
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(f.snapshot(), before);
+  assert.equal(f.database.inTransaction, false);
+});
+
+for (const action of ['ABORT', 'IGNORE']) {
+  test(`expedition HTTP ${action} on the second fatigue write rolls back every participant`, async context => {
+    const f = await expeditionFailureFixture(context);
+    context.mock.method(Math, 'random', () => 0);
+    const triggerAction = action === 'ABORT' ? "RAISE(ABORT, 'private storage failure')" : 'RAISE(IGNORE)';
+    f.database.exec(`CREATE TRIGGER fail_second_expedition BEFORE UPDATE OF tired_until ON monsters
+      WHEN OLD.id = '${f.secondMonster}' BEGIN SELECT ${triggerAction}; END`);
+    const before = f.snapshot();
+
+    const response = await f.send();
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(f.snapshot(), before);
+    assert.equal(f.database.inTransaction, false);
+  });
+}
+
+test('lost expedition response after commit leaves fatigue saved without replay', async context => {
+  let observer: ReturnType<typeof openDatabase>;
+  let responseCount = 0;
+  let transactionOpen: boolean | undefined;
+  let committedFatigue: unknown;
+  let committedResult: unknown;
+  const f = await expeditionFailureFixture(context, (database, body) => {
+    responseCount++;
+    transactionOpen = database.inTransaction;
+    committedResult = body;
+    committedFatigue = observer.prepare('SELECT id, tired_until AS tiredUntil FROM monsters ORDER BY id').all();
+  });
+  const databasePath = (f.database.pragma('database_list') as Array<{ name: string; file: string }>).find((entry) => entry.name === 'main')?.file;
+  assert.ok(databasePath);
+  observer = openDatabase(databasePath, 'test');
+  try {
+    context.mock.method(Math, 'random', () => 0);
+    const before = f.snapshot();
+    await assert.rejects(f.send());
+
+    assert.equal(responseCount, 1);
+    assert.equal(transactionOpen, false);
+    const result = committedResult as { outcome: string; fatigue: Array<{ monsterId: string; tiredUntil: number }> };
+    assert.equal(result.outcome, 'completed');
+    assert.deepEqual(committedFatigue, result.fatigue.map((entry) => ({ id: entry.monsterId, tiredUntil: entry.tiredUntil })));
+    assert.equal(result.fatigue.length, 2);
+    assert.equal(result.fatigue.every((entry) => entry.tiredUntil > Date.now()), true);
+    const after = f.snapshot();
+    assert.deepEqual(after[0], before[0]);
+    assert.deepEqual(after[1], before[1]);
+    assert.deepEqual(after[3], before[3]);
+    assert.deepEqual(after[2], before[2].map((monster, index) => ({
+      ...(monster as Record<string, unknown>), tired_until: result.fatigue[index].tiredUntil,
+    })));
+  } finally {
+    observer.close();
+  }
+});
 
 test('summary returns real resources and counts only the session account monsters', async context => {
   const f = await fixture(context);
@@ -105,6 +221,297 @@ test('summary returns real resources and counts only the session account monster
   f.database.prepare('UPDATE users SET crystals = 19 WHERE id = ?').run(secondId);
   const refreshed = await f.request('/api/player/summary', secondCookie);
   assert.deepEqual(await refreshed.json(), { resources: { crystals: 19, mushrooms: 4, souls: 9 }, monsterCount: 2 });
+});
+
+test('expedition endpoint requires protections and returns the combat log and fatigue', async context => {
+  const f = await fixture(context);
+  context.mock.method(Math, 'random', () => 0);
+  f.addUser(firstId, 'First', 0, 0, 0);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 1000, 100, 10, '/icon.png', 'Test', 'Prueba');
+  const monsterId = '00000000-0000-4000-8000-000000000011';
+  f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(monsterId, firstId, 'species', 10, 1000, 100, 10, 0, 1);
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 0, 10)')
+    .run('00000000-0000-4000-8000-000000000099', firstId);
+  const beforeUser = f.database.prepare('SELECT * FROM users WHERE id = ?').get(firstId);
+  const beforeProgress = f.database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(firstId);
+  const beforeEggs = f.database.prepare('SELECT * FROM eggs').all();
+  const beforeMonster = f.database.prepare('SELECT * FROM monsters WHERE id = ?').get(monsterId) as Record<string, unknown>;
+  const cookie = await f.sessionCookie('first');
+  const csrfResponse = await f.request('/api/auth/csrf', cookie);
+  const { csrfToken } = await csrfResponse.json() as { csrfToken: string };
+  const headers = {
+    Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken,
+    'Content-Type': 'application/json', Connection: 'close',
+  };
+  const body = JSON.stringify({ monsterIds: [monsterId], difficulty: 1 });
+  const send = (requestHeaders: Record<string, string>, payload = body) => fetch(`${f.base}/api/expeditions`, {
+    method: 'POST', headers: requestHeaders, body: payload,
+  });
+
+  assert.equal((await send({ ...headers, 'X-CSRF-Token': 'invalid' })).status, 403);
+  assert.equal((await send({ ...headers, Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await send({ ...headers, Cookie: '' })).status, 401);
+  assert.equal((await send(headers, JSON.stringify({ monsterIds: [monsterId], difficulty: 1, userId: secondId }))).status, 400);
+  const empty = await send(headers);
+  assert.equal(empty.status, 422);
+  assert.equal((await empty.json() as { error: { code: string } }).error.code, 'NO_ENEMIES');
+  assert.equal(f.database.prepare('SELECT tired_until FROM monsters WHERE id = ?').pluck().get(monsterId), 0);
+
+  f.database.prepare('INSERT INTO enemy_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('enemy', 1, 'normal', null, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo');
+  const response = await send(headers);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const result = await response.json() as {
+    victory: boolean; difficulty: number; stagesReached: number;
+    stages: Array<{ events: unknown[] }>; fatigue: Array<{ monsterId: string; tiredUntil: number }>;
+  };
+  assert.equal(result.victory, true);
+  assert.equal(result.difficulty, 1);
+  assert.equal(result.stagesReached, 30);
+  assert.equal(result.stages.length, 30);
+  assert.ok(result.stages[0].events.length > 0);
+  assert.equal(result.fatigue[0].monsterId, monsterId);
+  assert.equal(f.database.prepare('SELECT tired_until FROM monsters WHERE id = ?').pluck().get(monsterId), result.fatigue[0].tiredUntil);
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters WHERE id = ?').get(monsterId), { ...beforeMonster, tired_until: result.fatigue[0].tiredUntil });
+  assert.deepEqual(f.database.prepare('SELECT * FROM users WHERE id = ?').get(firstId), beforeUser);
+  assert.deepEqual(f.database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(firstId), beforeProgress);
+  assert.deepEqual(f.database.prepare('SELECT * FROM eggs').all(), beforeEggs);
+});
+
+test('expedition HTTP rejects invalid requests safely without changing player data', async context => {
+  const f = await fixture(context);
+  f.addUser(firstId, 'First', 3, 4, 5);
+  f.addUser(secondId, 'Second', 0, 0, 0);
+  f.database.prepare('UPDATE player_progress SET max_party_size = 1 WHERE user_id = ?').run(firstId);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 1, 1, 1, '/icon.png', 'Test', 'Prueba');
+  const owned = '00000000-0000-4000-8000-000000000011';
+  const another = '00000000-0000-4000-8000-000000000012';
+  const foreign = '00000000-0000-4000-8000-000000000013';
+  const insert = f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  insert.run(owned, firstId, 'species', 10, 1, 1, 1, 0, 1);
+  insert.run(another, firstId, 'species', 10, 1, 1, 1, 0, 1);
+  insert.run(foreign, secondId, 'species', 10, 1, 1, 1, 0, 1);
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 0, 10)')
+    .run('00000000-0000-4000-8000-000000000099', firstId);
+  const snapshot = () => ['users', 'player_progress', 'monsters', 'eggs'].map((table) => f.database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const before = snapshot();
+  const cookie = await f.sessionCookie('first');
+  const pendingCookie = await f.sessionCookie('pending');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const pendingCsrf = await (await f.request('/api/auth/csrf', pendingCookie)).json() as { csrfToken: string };
+  const headers = { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' };
+  const send = (body: string, customHeaders: Record<string, string> = headers) => fetch(`${f.base}/api/expeditions`, { method: 'POST', headers: customHeaders, body });
+  const valid = JSON.stringify({ monsterIds: [owned], difficulty: 1 });
+  const cases: Array<{ body: string; status: number; code: string; headers?: Record<string, string> }> = [
+    { body: '{', status: 400, code: 'INVALID_JSON' },
+    { body: JSON.stringify({ monsterIds: [], difficulty: 1 }), status: 400, code: 'INVALID_INPUT' },
+    { body: JSON.stringify({ monsterIds: [owned, owned], difficulty: 1 }), status: 400, code: 'INVALID_INPUT' },
+    { body: JSON.stringify({ monsterIds: ['invalid'], difficulty: 1 }), status: 400, code: 'INVALID_INPUT' },
+    { body: JSON.stringify({ monsterIds: [owned], difficulty: 5 }), status: 400, code: 'INVALID_INPUT' },
+    { body: JSON.stringify({ monsterIds: [owned] }), status: 400, code: 'INVALID_INPUT' },
+    { body: JSON.stringify({ monsterIds: [owned], difficulty: 1, userId: firstId }), status: 400, code: 'INVALID_INPUT' },
+    { body: JSON.stringify({ monsterIds: [owned, another], difficulty: 1 }), status: 409, code: 'PARTY_SIZE_EXCEEDED' },
+    { body: JSON.stringify({ monsterIds: [owned], difficulty: 2 }), status: 409, code: 'DIFFICULTY_LOCKED' },
+    { body: JSON.stringify({ monsterIds: [foreign], difficulty: 1 }), status: 409, code: 'MONSTER_UNAVAILABLE' },
+    { body: JSON.stringify({ monsterIds: ['00000000-0000-4000-8000-000000000014'], difficulty: 1 }), status: 409, code: 'MONSTER_UNAVAILABLE' },
+    { body: valid, status: 422, code: 'NO_ENEMIES' },
+    { body: valid, status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', headers: { ...headers, 'Content-Type': 'text/plain' } },
+    { body: valid, status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', headers: { ...headers, 'Content-Type': 'application/json; charset=iso-8859-1' } },
+    { body: JSON.stringify({ monsterIds: [owned], difficulty: 1, padding: 'x'.repeat(17000) }), status: 413, code: 'BODY_TOO_LARGE' },
+    { body: valid, status: 403, code: 'ORIGIN_REJECTED', headers: { ...headers, Origin: 'https://evil.example' } },
+    { body: valid, status: 403, code: 'INVALID_CSRF_TOKEN', headers: { ...headers, 'X-CSRF-Token': 'invalid' } },
+    { body: valid, status: 401, code: 'AUTHENTICATION_REQUIRED', headers: { ...headers, Cookie: pendingCookie, 'X-CSRF-Token': pendingCsrf.csrfToken } },
+  ];
+  for (const item of cases) {
+    const response = await send(item.body, item.headers ?? headers);
+    assert.equal(response.status, item.status, item.code);
+    assert.equal((await response.json() as { error: { code: string } }).error.code, item.code);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(snapshot(), before);
+  }
+  f.database.prepare('UPDATE monsters SET tired_until = ? WHERE id = ?').run(Date.now() + 60000, owned);
+  const tiredBefore = snapshot();
+  const tired = await send(valid);
+  assert.equal(tired.status, 409);
+  assert.equal((await tired.json() as { error: { code: string } }).error.code, 'MONSTER_UNAVAILABLE');
+  assert.deepEqual(snapshot(), tiredBefore);
+  f.database.prepare('UPDATE sessions SET expires_at = 1').run();
+  const expired = await send(valid);
+  assert.equal(expired.status, 401);
+  assert.equal((await expired.json() as { error: { code: string } }).error.code, 'SESSION_EXPIRED');
+  assert.deepEqual(snapshot(), tiredBefore);
+});
+
+test('expedition HTTP enforces production HTTPS and accepts the configured proxy', async context => {
+  const f = await fixture(context, true);
+  context.mock.method(Math, 'random', () => 0);
+  f.addUser(firstId, 'First', 0, 0, 0);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 1000, 100, 10, '/icon.png', 'Test', 'Prueba');
+  const monsterId = '00000000-0000-4000-8000-000000000011';
+  f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(monsterId, firstId, 'species', 10, 1000, 100, 10, 0, 1);
+  f.database.prepare('INSERT INTO enemy_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('enemy', 1, 'normal', null, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo');
+  const cookie = await f.sessionCookie('first');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const headers = { Cookie: cookie, Origin: 'https://game.example.com', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' };
+  const body = JSON.stringify({ monsterIds: [monsterId], difficulty: 1 });
+  const insecure = await fetch(`${f.base}/api/expeditions`, { method: 'POST', headers, body });
+  assert.equal(insecure.status, 403);
+  assert.equal((await insecure.json() as { error: { code: string } }).error.code, 'HTTPS_REQUIRED');
+  assert.equal(f.database.prepare('SELECT tired_until FROM monsters WHERE id = ?').pluck().get(monsterId), 0);
+  const secure = await fetch(`${f.base}/api/expeditions`, { method: 'POST', headers: { ...headers, 'X-Forwarded-Proto': 'https' }, body });
+  assert.equal(secure.status, 200);
+});
+
+test('expedition HTTP hides unexpected storage errors without changing fatigue', async context => {
+  const f = await fixture(context);
+  f.addUser(firstId, 'First', 0, 0, 0);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 1, 1, 1, '/icon.png', 'Test', 'Prueba');
+  const monsterId = '00000000-0000-4000-8000-000000000011';
+  f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(monsterId, firstId, 'species', 10, 1, 1, 1, 0, 1);
+  const cookie = await f.sessionCookie('first');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const before = f.database.prepare('SELECT * FROM monsters').all();
+  const prepare = f.database.prepare.bind(f.database);
+  context.mock.method(f.database, 'prepare', (sql: string) => {
+    if (sql.includes('FROM enemy_species')) throw new Error('private storage failure');
+    return prepare(sql);
+  });
+  const response = await fetch(`${f.base}/api/expeditions`, {
+    method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' },
+    body: JSON.stringify({ monsterIds: [monsterId], difficulty: 1 }),
+  });
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(f.database.prepare('SELECT * FROM monsters').all(), before);
+  assert.equal(f.database.inTransaction, false);
+});
+
+test('expedition HTTP defeat and technical cutoff preserve unrelated data', async context => {
+  const f = await fixture(context);
+  context.mock.method(Math, 'random', () => 0);
+  f.addUser(firstId, 'First', 3, 4, 5);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 0, 1, 0, '/icon.png', 'Test', 'Prueba');
+  const monsterId = '00000000-0000-4000-8000-000000000011';
+  f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(monsterId, firstId, 'species', 10, 0, 1, 0, 0, 1);
+  f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 0, 10)')
+    .run('00000000-0000-4000-8000-000000000099', firstId);
+  f.database.prepare('INSERT INTO enemy_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('enemy', 1, 'normal', null, 10, 0, 100, 10, '/enemy.png', 'Enemy', 'Enemigo');
+  const cookie = await f.sessionCookie('first');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const send = () => fetch(`${f.base}/api/expeditions`, {
+    method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' },
+    body: JSON.stringify({ monsterIds: [monsterId], difficulty: 1 }),
+  });
+  const snapshot = () => ['users', 'player_progress', 'monsters', 'eggs'].map((table) => f.database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const before = snapshot();
+  const cutoff = await send();
+  assert.equal(cutoff.status, 500);
+  assert.deepEqual(await cutoff.json(), { error: { code: 'EXPEDITION_ROUND_LIMIT', message: 'The expedition exceeded the round limit.' } });
+  assert.deepEqual(snapshot(), before);
+
+  f.database.prepare('UPDATE enemy_species SET base_atk = 1000').run();
+  const defeated = await send();
+  assert.equal(defeated.status, 200);
+  const result = await defeated.json() as { victory: boolean; fatigue: Array<{ tiredUntil: number }>; stages: unknown[] };
+  assert.equal(result.victory, false);
+  assert.equal(result.stages.length, 1);
+  const after = snapshot();
+  assert.deepEqual(after[0], before[0]);
+  assert.deepEqual(after[1], before[1]);
+  assert.deepEqual(after[3], before[3]);
+  assert.deepEqual(after[2], [{ ...(before[2][0] as Record<string, unknown>), tired_until: result.fatigue[0].tiredUntil }]);
+});
+
+test('simultaneous expedition HTTP requests complete at most once for the same monster', async context => {
+  const f = await fixture(context);
+  context.mock.method(Math, 'random', () => 0);
+  f.addUser(firstId, 'First', 0, 0, 0);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 1000, 100, 10, '/icon.png', 'Test', 'Prueba');
+  const monsterId = '00000000-0000-4000-8000-000000000011';
+  f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(monsterId, firstId, 'species', 10, 1000, 100, 10, 0, 1);
+  f.database.prepare('INSERT INTO enemy_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('enemy', 1, 'normal', null, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo');
+  const cookie = await f.sessionCookie('first');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const options = {
+    method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' },
+    body: JSON.stringify({ monsterIds: [monsterId], difficulty: 1 }),
+  };
+  const responses = await Promise.all([fetch(`${f.base}/api/expeditions`, options), fetch(`${f.base}/api/expeditions`, options)]);
+  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
+  const successful = responses.find((response) => response.status === 200)!;
+  const rejected = responses.find((response) => response.status === 409)!;
+  const result = await successful.json() as { fatigue: Array<{ tiredUntil: number }> };
+  assert.equal((await rejected.json() as { error: { code: string } }).error.code, 'MONSTER_UNAVAILABLE');
+  assert.equal(f.database.prepare('SELECT tired_until FROM monsters WHERE id = ?').pluck().get(monsterId), result.fatigue[0].tiredUntil);
+});
+
+test('server responds after a controlled near-limit expedition', { timeout: 15000 }, async context => {
+  const f = await fixture(context);
+  f.addUser(firstId, 'First', 0, 0, 0);
+  f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('species', 1, 'normal', null, 10, 100, 100, 0, '/icon.png', 'Test', 'Prueba');
+  const monsterIds = [
+    '00000000-0000-4000-8000-000000000011',
+    '00000000-0000-4000-8000-000000000012',
+    '00000000-0000-4000-8000-000000000013',
+  ];
+  const addMonster = f.database.prepare('INSERT INTO monsters VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const id of monsterIds) addMonster.run(id, firstId, 'species', 10, 100, 100, 0, 0, 1);
+  f.database.prepare('INSERT INTO enemy_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('enemy', 1, 'normal', null, 1, 0, 0, 0, '/enemy.png', 'Enemy', 'Enemigo');
+  const cookie = await f.sessionCookie('first');
+  const { csrfToken } = await (await f.request('/api/auth/csrf', cookie)).json() as { csrfToken: string };
+  const rolls: number[] = [];
+  for (let stage = 1; stage <= 30; stage++) {
+    const enemies = Math.min(3, Math.ceil(stage / 2));
+    for (let position = 0; position < enemies; position++) rolls.push(0);
+    for (let round = 1; round < 50; round++) {
+      for (let position = 0; position < 3; position++) {
+        if (enemies > 1) rolls.push(0);
+        rolls.push(0.99);
+      }
+      for (let position = 0; position < enemies; position++) rolls.push(0, 0.99);
+    }
+    for (let remaining = enemies; remaining > 0; remaining--) {
+      if (remaining > 1) rolls.push(0);
+      rolls.push(0);
+    }
+  }
+  let index = 0;
+  context.mock.method(Math, 'random', () => {
+    if (index >= rolls.length) throw new Error('Unexpected random draw.');
+    return rolls[index++];
+  });
+  const startedAt = performance.now();
+  const response = await fetch(`${f.base}/api/expeditions`, {
+    method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost:5173', 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', Connection: 'close' },
+    body: JSON.stringify({ monsterIds, difficulty: 1 }),
+  });
+  const body = await response.text();
+  const elapsedMs = performance.now() - startedAt;
+  assert.equal(response.status, 200);
+  const result = JSON.parse(body) as { victory: boolean; stages: Array<{ events: Array<{ type: string }> }> };
+  assert.equal(result.victory, true);
+  assert.equal(result.stages.length, 30);
+  assert.equal(result.stages.every((stage) => stage.events.filter((event) => event.type === 'round_start').length === 50), true);
+  assert.equal(index, rolls.length);
+  const health = await f.request('/api/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok' });
+  context.diagnostic(`Controlled HTTP 30-stage/50-round request: ${elapsedMs.toFixed(1)} ms; JSON ${Buffer.byteLength(body)} bytes; health OK afterwards.`);
 });
 
 test('anonymous, pending, expired and deleted accounts cannot reach the summary query', async context => {

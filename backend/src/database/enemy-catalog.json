@@ -3,28 +3,28 @@
     {
       "id": "green_slime",
       "name_en": "Green Slime",
-      "name_es": "Slime verde",
+      "name_es": "Slime Verde",
       "tier": 1,
-      "type": "water",
+      "type": "slime",
       "aspect": "healer",
       "base_hp": 60,
       "base_atk": 2,
       "base_spd": 2,
       "base_aim": 3,
-      "image_path": "enemies/enemy_green_slime.png"
+      "image_path": "enemies/green_slime.png"
     },
     {
       "id": "rat",
       "name_en": "Rat",
       "name_es": "Rata",
       "tier": 1,
-      "type": "beast",
+      "type": "fur",
       "aspect": null,
       "base_hp": 80,
       "base_atk": 3,
       "base_spd": 5,
       "base_aim": 2,
-      "image_path": "enemies/enemy_rat.png"
+      "image_path": "enemies/rat.png"
     },
     {
       "id": "goblin",
@@ -37,85 +37,85 @@
       "base_atk": 4,
       "base_spd": 7,
       "base_aim": 2,
-      "image_path": "enemies/enemy_goblin.png"
+      "image_path": "enemies/goblin.png"
     },
     {
       "id": "scarecrow",
       "name_en": "Scarecrow",
       "name_es": "Espantapájaros",
       "tier": 1,
-      "type": "weapon",
+      "type": "quills",
       "aspect": null,
       "base_hp": 120,
       "base_atk": 7,
       "base_spd": 4,
       "base_aim": 4,
-      "image_path": "enemies/enemy_scarecrow.png"
+      "image_path": "enemies/scarecrow.png"
     },
     {
       "id": "centaur",
       "name_en": "Centaur",
       "name_es": "Centauro",
       "tier": 2,
-      "type": "beast",
+      "type": "fur",
       "aspect": null,
       "base_hp": 120,
       "base_atk": 4,
       "base_spd": 4,
       "base_aim": 3,
-      "image_path": "enemies/enemy_centaur.png"
+      "image_path": "enemies/centaur.png"
     },
     {
       "id": "satyr",
       "name_en": "Satyr",
       "name_es": "Sátiro",
       "tier": 2,
-      "type": "beast",
+      "type": "fur",
       "aspect": null,
       "base_hp": 160,
       "base_atk": 6,
       "base_spd": 10,
       "base_aim": 2,
-      "image_path": "enemies/enemy_satyr.png"
+      "image_path": "enemies/satyr.png"
     },
     {
       "id": "plant",
       "name_en": "Plant",
       "name_es": "Planta",
       "tier": 2,
-      "type": "weapon",
+      "type": "quills",
       "aspect": "venomous",
       "base_hp": 160,
       "base_atk": 8,
       "base_spd": 14,
       "base_aim": 2,
-      "image_path": "enemies/enemy_plant.png"
+      "image_path": "enemies/plant.png"
     },
     {
       "id": "werewolf",
       "name_en": "Werewolf",
       "name_es": "Lobo",
       "tier": 2,
-      "type": "beast",
+      "type": "fur",
       "aspect": "aggressive",
       "base_hp": 240,
       "base_atk": 14,
       "base_spd": 8,
       "base_aim": 4,
-      "image_path": "enemies/enemy_werewolf.png"
+      "image_path": "enemies/werewolf.png"
     },
     {
       "id": "bat",
       "name_en": "Bat",
       "name_es": "Murciélago",
       "tier": 3,
-      "type": "bird",
+      "type": "feathers",
       "aspect": "vampiric",
       "base_hp": 240,
       "base_atk": 8,
       "base_spd": 8,
       "base_aim": 10,
-      "image_path": "enemies/enemy_bat.png"
+      "image_path": "enemies/bat.png"
     },
     {
       "id": "skeleton",
@@ -128,51 +128,51 @@
       "base_atk": 12,
       "base_spd": 20,
       "base_aim": 6,
-      "image_path": "enemies/enemy_skeleton.png"
+      "image_path": "enemies/skeleton.png"
     },
     {
       "id": "merfolk",
       "name_en": "Merfolk",
       "name_es": "Tritón",
       "tier": 3,
-      "type": "reptile",
+      "type": "scales",
       "aspect": null,
       "base_hp": 320,
       "base_atk": 16,
       "base_spd": 28,
       "base_aim": 5,
-      "image_path": "enemies/enemy_merfolk.png"
+      "image_path": "enemies/merfolk.png"
     },
     {
       "id": "golem",
       "name_en": "Golem",
       "name_es": "Gólem",
       "tier": 3,
-      "type": "mineral",
+      "type": "synthetic",
       "aspect": "big",
       "base_hp": 480,
       "base_atk": 28,
       "base_spd": 16,
       "base_aim": 7,
-      "image_path": "enemies/enemy_golem.png"
+      "image_path": "enemies/golem.png"
     },
     {
       "id": "purple_slime",
       "name_en": "Purple Slime",
-      "name_es": "Slime morado",
+      "name_es": "Slime Púrpura",
       "tier": 4,
-      "type": "water",
+      "type": "slime",
       "aspect": "venomous",
       "base_hp": 480,
       "base_atk": 16,
       "base_spd": 16,
       "base_aim": 8,
-      "image_path": "enemies/enemy_purple_slime.png"
+      "image_path": "enemies/purple_slime.png"
     },
     {
       "id": "skeleton_knight",
       "name_en": "Skeleton Knight",
-      "name_es": "Caballero esqueleto",
+      "name_es": "Caballero Esqueleto",
       "tier": 4,
       "type": "normal",
       "aspect": null,
@@ -180,20 +180,20 @@
       "base_atk": 24,
       "base_spd": 40,
       "base_aim": 10,
-      "image_path": "enemies/enemy_skeleton_knight.png"
+      "image_path": "enemies/skeleton_knight.png"
     },
     {
       "id": "mimic",
       "name_en": "Mimic",
-      "name_es": "Mímico",
+      "name_es": "Mimic",
       "tier": 4,
-      "type": "mineral",
+      "type": "synthetic",
       "aspect": "hazardous",
       "base_hp": 640,
       "base_atk": 32,
       "base_spd": 56,
       "base_aim": 9,
-      "image_path": "enemies/enemy_mimic.png"
+      "image_path": "enemies/mimic.png"
     },
     {
       "id": "ghost",
@@ -206,7 +206,7 @@
       "base_atk": 56,
       "base_spd": 32,
       "base_aim": 12,
-      "image_path": "enemies/enemy_ghost.png"
+      "image_path": "enemies/ghost.png"
     }
   ]
 }

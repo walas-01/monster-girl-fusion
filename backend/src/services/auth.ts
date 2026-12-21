@@ -121,8 +121,8 @@ export function completeRegistration(database: Database.Database, identity: Pend
 
     database.prepare(`INSERT INTO player_progress
       (user_id, monster_capacity_level, egg_capacity_level, incubation_speed_level,
-       highest_expedition_difficulty, starters_granted_at)
-      VALUES (?, 0, 0, 0, 1, NULL)`).run(id);
+       highest_expedition_difficulty, starters_granted_at, max_party_size)
+      VALUES (?, 0, 0, 0, 4, NULL, 3)`).run(id);
     return { id, username };
   }).immediate();
 }

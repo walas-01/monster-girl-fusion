@@ -174,7 +174,7 @@ test('verified Google identity waits for username, then creates exact initial ac
   assert.equal(typeof account.created_at, 'number');
   assert.deepEqual(database.prepare('SELECT * FROM player_progress').get(), {
     user_id: account.id, monster_capacity_level: 0, egg_capacity_level: 0, incubation_speed_level: 0,
-    highest_expedition_difficulty: 1, starters_granted_at: null,
+    highest_expedition_difficulty: 4, starters_granted_at: null, max_party_size: 3,
   });
   assert.equal(database.prepare('SELECT count(*) FROM monsters').pluck().get(), 0);
   assert.equal(database.prepare('SELECT count(*) FROM eggs').pluck().get(), 0);
