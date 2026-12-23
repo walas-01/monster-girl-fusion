@@ -24,6 +24,11 @@ import { getMonsterResource } from '../src/game/monsters.ts';
 const firstId = '00000000-0000-4000-8000-000000000001';
 const secondId = '00000000-0000-4000-8000-000000000002';
 
+function addExpeditionEggTypes(database: ReturnType<typeof openDatabase>) {
+  const insert = database.prepare('INSERT INTO egg_types VALUES (?, ?, 1, 1, 1, 1, 1, 1)');
+  for (let tier = 1; tier <= 4; tier++) insert.run(tier, `/eggs/${tier}.png`);
+}
+
 async function fixture(context: TestContext, production = false, onExpeditionResponse?: (database: ReturnType<typeof openDatabase>, body: unknown) => void) {
   const directory = mkdtempSync(join(tmpdir(), 'monster-player-test-'));
   const database = openDatabase(join(directory, 'test.sqlite'), 'test');
@@ -99,6 +104,7 @@ async function fixture(context: TestContext, production = false, onExpeditionRes
 
 async function expeditionFailureFixture(context: TestContext, onExpeditionResponse?: (database: ReturnType<typeof openDatabase>, body: unknown) => void) {
   const f = await fixture(context, false, onExpeditionResponse);
+  addExpeditionEggTypes(f.database);
   f.addUser(firstId, 'First', 3, 4, 5);
   f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('species', 1, 'normal', null, 10, 1000, 100, 10, '/icon.png', 'Test', 'Prueba');
@@ -159,17 +165,21 @@ for (const action of ['ABORT', 'IGNORE']) {
   });
 }
 
-test('lost expedition response after commit leaves fatigue saved without replay', async context => {
+test('lost expedition response after commit leaves rewards and fatigue saved without replay', async context => {
   let observer: ReturnType<typeof openDatabase>;
   let responseCount = 0;
   let transactionOpen: boolean | undefined;
   let committedFatigue: unknown;
+  let committedResources: unknown;
+  let committedEggCount: unknown;
   let committedResult: unknown;
   const f = await expeditionFailureFixture(context, (database, body) => {
     responseCount++;
     transactionOpen = database.inTransaction;
     committedResult = body;
     committedFatigue = observer.prepare('SELECT id, tired_until AS tiredUntil FROM monsters ORDER BY id').all();
+    committedResources = observer.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(firstId);
+    committedEggCount = observer.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(firstId);
   });
   const databasePath = (f.database.pragma('database_list') as Array<{ name: string; file: string }>).find((entry) => entry.name === 'main')?.file;
   assert.ok(databasePath);
@@ -181,15 +191,18 @@ test('lost expedition response after commit leaves fatigue saved without replay'
 
     assert.equal(responseCount, 1);
     assert.equal(transactionOpen, false);
-    const result = committedResult as { outcome: string; fatigue: Array<{ monsterId: string; tiredUntil: number }> };
+    const result = committedResult as { outcome: string; fatigue: Array<{ monsterId: string; tiredUntil: number }>; rewards: { eggs: { received: number } } };
     assert.equal(result.outcome, 'completed');
     assert.deepEqual(committedFatigue, result.fatigue.map((entry) => ({ id: entry.monsterId, tiredUntil: entry.tiredUntil })));
     assert.equal(result.fatigue.length, 2);
     assert.equal(result.fatigue.every((entry) => entry.tiredUntil > Date.now()), true);
+    assert.deepEqual(committedResources, { crystals: 3, mushrooms: 4, souls: 125 });
+    assert.equal(committedEggCount, 4);
     const after = f.snapshot();
-    assert.deepEqual(after[0], before[0]);
+    assert.deepEqual(after[0], [{ ...(before[0][0] as Record<string, unknown>), souls: 125 }]);
     assert.deepEqual(after[1], before[1]);
-    assert.deepEqual(after[3], before[3]);
+    assert.equal(after[3].length, before[3].length + result.rewards.eggs.received);
+    assert.equal(result.rewards.eggs.received, 3);
     assert.deepEqual(after[2], before[2].map((monster, index) => ({
       ...(monster as Record<string, unknown>), tired_until: result.fatigue[index].tiredUntil,
     })));
@@ -225,6 +238,7 @@ test('summary returns real resources and counts only the session account monster
 
 test('expedition endpoint requires protections and returns the combat log and fatigue', async context => {
   const f = await fixture(context);
+  addExpeditionEggTypes(f.database);
   context.mock.method(Math, 'random', () => 0);
   f.addUser(firstId, 'First', 0, 0, 0);
   f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -234,7 +248,7 @@ test('expedition endpoint requires protections and returns the combat log and fa
     .run(monsterId, firstId, 'species', 10, 1000, 100, 10, 0, 1);
   f.database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 0, 10)')
     .run('00000000-0000-4000-8000-000000000099', firstId);
-  const beforeUser = f.database.prepare('SELECT * FROM users WHERE id = ?').get(firstId);
+  const beforeUser = f.database.prepare('SELECT * FROM users WHERE id = ?').get(firstId) as Record<string, unknown>;
   const beforeProgress = f.database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(firstId);
   const beforeEggs = f.database.prepare('SELECT * FROM eggs').all();
   const beforeMonster = f.database.prepare('SELECT * FROM monsters WHERE id = ?').get(monsterId) as Record<string, unknown>;
@@ -267,6 +281,7 @@ test('expedition endpoint requires protections and returns the combat log and fa
   const result = await response.json() as {
     victory: boolean; difficulty: number; stagesReached: number;
     stages: Array<{ events: unknown[] }>; fatigue: Array<{ monsterId: string; tiredUntil: number }>;
+    rewards: { resources: { crystals: number; mushrooms: number; souls: number }; eggs: { tier: number; obtained: number; received: number; lost: number } };
   };
   assert.equal(result.victory, true);
   assert.equal(result.difficulty, 1);
@@ -276,9 +291,10 @@ test('expedition endpoint requires protections and returns the combat log and fa
   assert.equal(result.fatigue[0].monsterId, monsterId);
   assert.equal(f.database.prepare('SELECT tired_until FROM monsters WHERE id = ?').pluck().get(monsterId), result.fatigue[0].tiredUntil);
   assert.deepEqual(f.database.prepare('SELECT * FROM monsters WHERE id = ?').get(monsterId), { ...beforeMonster, tired_until: result.fatigue[0].tiredUntil });
-  assert.deepEqual(f.database.prepare('SELECT * FROM users WHERE id = ?').get(firstId), beforeUser);
+  assert.deepEqual(result.rewards, { resources: { crystals: 0, mushrooms: 0, souls: 60 }, eggs: { tier: 1, obtained: 10, received: 3, lost: 7 } });
+  assert.deepEqual(f.database.prepare('SELECT * FROM users WHERE id = ?').get(firstId), { ...beforeUser, souls: 60 });
   assert.deepEqual(f.database.prepare('SELECT * FROM player_progress WHERE user_id = ?').get(firstId), beforeProgress);
-  assert.deepEqual(f.database.prepare('SELECT * FROM eggs').all(), beforeEggs);
+  assert.equal(f.database.prepare('SELECT count(*) FROM eggs').pluck().get(), beforeEggs.length + 3);
 });
 
 test('expedition HTTP rejects invalid requests safely without changing player data', async context => {
@@ -348,6 +364,7 @@ test('expedition HTTP rejects invalid requests safely without changing player da
 
 test('expedition HTTP enforces production HTTPS and accepts the configured proxy', async context => {
   const f = await fixture(context, true);
+  addExpeditionEggTypes(f.database);
   context.mock.method(Math, 'random', () => 0);
   f.addUser(firstId, 'First', 0, 0, 0);
   f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -427,7 +444,7 @@ test('expedition HTTP defeat and technical cutoff preserve unrelated data', asyn
   assert.equal(result.victory, false);
   assert.equal(result.stages.length, 1);
   const after = snapshot();
-  assert.deepEqual(after[0], before[0]);
+  assert.deepEqual(after[0], [{ ...(before[0][0] as Record<string, unknown>), souls: 7 }]);
   assert.deepEqual(after[1], before[1]);
   assert.deepEqual(after[3], before[3]);
   assert.deepEqual(after[2], [{ ...(before[2][0] as Record<string, unknown>), tired_until: result.fatigue[0].tiredUntil }]);
@@ -435,6 +452,7 @@ test('expedition HTTP defeat and technical cutoff preserve unrelated data', asyn
 
 test('simultaneous expedition HTTP requests complete at most once for the same monster', async context => {
   const f = await fixture(context);
+  addExpeditionEggTypes(f.database);
   context.mock.method(Math, 'random', () => 0);
   f.addUser(firstId, 'First', 0, 0, 0);
   f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -460,6 +478,7 @@ test('simultaneous expedition HTTP requests complete at most once for the same m
 
 test('server responds after a controlled near-limit expedition', { timeout: 15000 }, async context => {
   const f = await fixture(context);
+  addExpeditionEggTypes(f.database);
   f.addUser(firstId, 'First', 0, 0, 0);
   f.database.prepare('INSERT INTO monster_species VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('species', 1, 'normal', null, 10, 100, 100, 0, '/icon.png', 'Test', 'Prueba');

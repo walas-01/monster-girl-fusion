@@ -46,25 +46,45 @@ function getOwnedEgg(database: Database.Database, userId: string, eggId: string)
   return egg;
 }
 
+function availableEggSlots(database: Database.Database, userId: string, progress: Progress): number {
+  const eggCount = database.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(userId) as number;
+  return Math.max(0, capacity(4, 3, progress.egg_capacity_level) - eggCount);
+}
+
+function insertEggs(database: Database.Database, userId: string, types: EggType[], progress: Progress, now: number): void {
+  const level = Math.min(progress.incubation_speed_level, 5);
+  const insert = database.prepare('INSERT INTO eggs (id, user_id, tier, created_at, ready_at) VALUES (?, ?, ?, ?, ?)');
+  for (const type of types) {
+    const minutes = [type.minutes_0, type.minutes_1, type.minutes_2, type.minutes_3, type.minutes_4, type.minutes_5][level];
+    const readyAt = now + minutes * 60_000;
+    if (!Number.isSafeInteger(readyAt)) throw new Error('Egg ready time exceeds the supported range.');
+    const inserted = insert.run(randomUUID(), userId, type.tier, now, readyAt);
+    if (inserted.changes !== 1) throw new Error('Egg creation failed.');
+  }
+}
+
+// Called inside the expedition transaction; all rewards and fatigue commit together.
+export function grantExpeditionEggs(database: Database.Database, userId: string, tier: number, obtained: number, now: number): number {
+  if (obtained === 0) return 0;
+  const progress = getProgress(database, userId);
+  const received = Math.min(obtained, availableEggSlots(database, userId, progress));
+  if (received === 0) return 0;
+  const type = requireEggTypes(database).find((entry) => entry.tier === tier);
+  if (!type) throw new EggError('CATALOG_UNAVAILABLE');
+  insertEggs(database, userId, Array.from({ length: received }, () => type), progress, now);
+  return received;
+}
+
 export function grantTestEggs(database: Database.Database, username: string): number {
   return database.transaction(() => {
     const user = database.prepare('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
     if (!user) throw new EggError('USER_NOT_FOUND');
     const progress = getProgress(database, user.id);
     const types = requireEggTypes(database);
-    const eggCount = database.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(user.id) as number;
-    const available = Math.max(0, capacity(4, 3, progress.egg_capacity_level) - eggCount);
+    const available = availableEggSlots(database, user.id, progress);
     const count = Math.min(available, types.length);
     const now = Date.now();
-    const level = Math.min(progress.incubation_speed_level, 5);
-    const insert = database.prepare('INSERT INTO eggs (id, user_id, tier, created_at, ready_at) VALUES (?, ?, ?, ?, ?)');
-    for (const type of types.slice(0, count)) {
-      const minutes = [type.minutes_0, type.minutes_1, type.minutes_2, type.minutes_3, type.minutes_4, type.minutes_5][level];
-      const readyAt = now + minutes * 60_000;
-      if (!Number.isSafeInteger(readyAt)) throw new Error('Egg ready time exceeds the supported range.');
-      const inserted = insert.run(randomUUID(), user.id, type.tier, now, readyAt);
-      if (inserted.changes !== 1) throw new Error('Egg creation failed.');
-    }
+    insertEggs(database, user.id, types.slice(0, count), progress, now);
     return count;
   }).immediate();
 }

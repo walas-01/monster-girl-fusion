@@ -2,6 +2,8 @@
 
 ## Current reboot status
 
+Feature 015 complete within tested limits: expeditions atomically grant and return resources and capacity-limited eggs, and apply 50% extra fatigue to monsters with aspects. Editable `backend/expedition-rewards-config.json` must accompany `dist/`. Backend build/typecheck and full suite pass: 488 tests, two Windows skips. Real database, Postman, ARM64, production proxy/HTTPS and real network loss remain unverified. See `specs/015-expedition-rewards/plan.md`.
+
 Feature 014 batches 1–5 complete within tested limits: authenticated expedition endpoint, in-memory stages/combat, six combat aspects, detailed log and atomic fatigue; no rewards or expedition UI. Backend build/typecheck and full suite passed: 472 tests, two Windows skips. A controlled 30-stage/50-round HTTP scenario returned ~2.28 MB in ~354 ms and health responded afterwards; production load, ARM64, real HTTPS/proxy and network-loss behavior remain unverified. No real database migration was executed by the assistant. `backend/aspect-config.json` must accompany `dist/`; see `specs/014-expedition-combat/plan.md` and `backend/README.md`.
 
 Feature 014 batch 4: six in-memory combat aspects and event logging implemented; replay tests reconstruct HP, paralysis and defeats. Backend build/typecheck and 48 expedition tests pass; full suite 448 pass, two Windows skips, one known outdated enemy-catalog test failure. Full expedition, fatigue persistence and HTTP remain pending. Editable `backend/aspect-config.json` must accompany `dist/`. See `specs/014-expedition-combat/plan.md`.
@@ -128,13 +130,13 @@ Each expedition difficulty awards a corresponding egg tier:
 
 Each egg tier hatches from a defined pool of egg-exclusive monster species. These species have no fusion recipe.
 
-Egg rewards accumulate fractionally during expedition reward calculation, but only whole eggs are added to inventory. For example, a calculated reward of 1.3 produces one egg, and the remaining 0.3 is discarded rather than carried into another expedition.
+Expeditions award one base egg per configured number of completed stages (initially 3), rounded down. Each `motherly` monster adds half the base eggs, rounded down independently. Fractions are not carried into another expedition.
 
 Eggs require server time to become ready and must be manually hatched. A ready egg cannot be hatched while the player is at monster capacity. Players may discard either incubating or ready eggs without receiving a monster. Any resource return for discarding an egg is a future balance decision.
 
 Egg inventory has an account-wide maximum that can be upgraded. Hatching-speed upgrades apply when a new egg is obtained and do not alter the ready timestamp of existing eggs.
 
-If egg storage is already full when expedition rewards are granted, the player receives no eggs. The expedition result must clearly report that the eggs were lost because storage was full.
+Only eggs that fit in storage are granted; the remainder are lost. The expedition result reports the number obtained, received and lost due to capacity.
 
 ### Resources and upgrades
 
@@ -144,7 +146,7 @@ The three resources are:
 - Mushrooms
 - Souls
 
-Each monster type contributes one associated resource to expedition rewards. Every party member contributes independently, so sending two monsters associated with the same resource increases that resource's reward. Exact type mappings and formulas will be defined later.
+Each party member independently contributes the resource associated with its type: configured resource multiplier (initially 2) × stage reached × difficulty. `gatherer` doubles that monster's contribution. The mappings are in `backend/src/game/monsters.ts`.
 
 Upgrades and unlocks may cost one, two, or all three resources. Upgrades are account-wide and include at least:
 
@@ -163,20 +165,20 @@ An expedition is a transactional server action. The client submits an ordered pa
 
 The server then simulates every encounter, commits rewards and tired timestamps atomically, and returns an ordered event stream and summary. The client only renders and animates that already-decided result as if it were happening in real time. Skipping, closing, or slowing the animation cannot change the outcome.
 
-Expedition records and combat logs are not persisted for the MVP. Consequently, a result animation cannot be recovered after its response is lost or the page is refreshed. A safe policy for network retries must be decided before implementing the expedition mutation so a lost response cannot cause accidental duplicate expeditions or rewards.
+Expedition records and combat logs are not persisted for the MVP. If the response is lost after commit, rewards and fatigue remain saved but the log cannot be recovered. Do not automatically retry an expedition with an uncertain result.
 
 ### Expedition progression
 
 - A party contains one to three monsters.
 - Each encounter contains one to three enemies according to difficulty and expedition progress.
 - Enemies become harder as the party advances.
-- Difficulty defines a maximum encounter count.
+- Expeditions contain up to 30 encounters, regardless of difficulty.
 - Defeating the final encounter is a successful completed expedition.
 - There is no retreat or player input after the expedition starts.
-- Resources and eggs are calculated from completed progress, difficulty, and party composition.
+- Resources use the stage reached; eggs use stages won. Both depend on difficulty or party composition as described above.
 - The expedition normally ends when all party members are knocked out.
 - Every dispatched monster becomes tired, including survivors.
-- Recovery duration is based on monster tier; higher tiers recover more slowly.
+- Recovery is 5 minutes × monster tier, increased by 50% for monsters with any aspect.
 
 Enemy species are static catalog content with combat data, aspect identifiers, and stable frontend image references. Enemy instances exist only in memory during simulation and are never persisted.
 

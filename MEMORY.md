@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Feature015 complete within tested limits: expedition rewards, capacity-limited eggs, response and 50% aspect fatigue in one transaction. Backend build/typecheck and full suite pass (488 pass, two Windows skips); test-only lost response verified committed resources, eggs and fatigue from a second connection. `backend/expedition-rewards-config.json` must accompany `dist/`. Real DB, Postman, production HTTPS/proxy, actual network loss and ARM64 unverified. See `specs/015-expedition-rewards/plan.md`.
+
 - Feature014 batches 1–5 complete within tested limits: protected expedition endpoint, six combat aspects, log, atomic fatigue and 50-round cutoff. Backend build/typecheck and full suite 472 pass/two Windows skips; catalog test now follows editable JSON. Disposable HTTP/concurrency/rollback and test-only lost-response checks pass. Controlled 30×50-round HTTP case: ~2.28 MB JSON, ~354 ms on Windows, health responded afterwards; real network loss, load, deployed HTTPS/proxy and ARM64 unverified. `backend/aspect-config.json` must accompany `dist/`; no real DB migration or Postman test performed. Rewards and expedition UI remain outside scope; preserve user catalog edits.
 
 The following feature 014 batch notes are historical checkpoints; the completed status above supersedes their pending-work and test-failure statements.

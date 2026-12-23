@@ -9,7 +9,7 @@ import { openDatabase } from '../src/database/database.ts';
 import { runMigrations } from '../src/database/migrations.ts';
 import { applyVenomous, aspectActivates, healAlly, readAspectDivisors, selectExtraAttackTarget } from '../src/game/aspects.ts';
 import { attack, attackHits, calculateAttackDamage, createEnemyCombatant, createPartyCombatant, createStage, playBasicRound, playBasicStage, selectTarget, simulateExpedition, startRound } from '../src/game/expeditions.ts';
-import { getExpeditionEnemies, getExpeditionMonsters, getExpeditionProgress, startExpedition, validateExpeditionTeam } from '../src/services/expeditions.ts';
+import { calculateExpeditionRewards, getExpeditionEnemies, getExpeditionMonsters, getExpeditionProgress, readExpeditionRewardsConfig, startExpedition, validateExpeditionTeam } from '../src/services/expeditions.ts';
 
 const user = '00000000-0000-4000-8000-000000000001';
 const other = '00000000-0000-4000-8000-000000000002';
@@ -19,6 +19,63 @@ const foreign = '10000000-0000-4000-8000-000000000003';
 const missing = '10000000-0000-4000-8000-000000000004';
 const third = 'aaaaaaaa-0000-4000-8000-000000000005';
 const aspectDivisors = { hazardous: 20, healer: 20, aggressive: 30, venomous: 25, big: 30, vampiric: 25, motherly: 3 };
+
+test('expedition rewards use each monster type, reached stage, difficulty and gatherer', () => {
+  const result = { difficulty: 2, stagesReached: 3, stages: [{ outcome: 'stage_won' }, { outcome: 'stage_won' }, { outcome: 'defeat' }] } as const;
+  for (const [type, resource] of Object.entries({ feather: 'crystals', feathers: 'crystals', scales: 'crystals', synthetic: 'crystals', slime: 'mushrooms', quills: 'mushrooms', normal: 'souls', fur: 'souls' })) {
+    const rewards = calculateExpeditionRewards([{ type, aspect: null }], result);
+    assert.equal(rewards.resources[resource as keyof typeof rewards.resources], 12);
+    assert.deepEqual(rewards.eggs, { tier: 2, obtained: 0 });
+  }
+  const rewards = calculateExpeditionRewards([
+    { type: 'slime', aspect: 'gatherer' },
+    { type: 'quills', aspect: null },
+    { type: 'fur', aspect: 'healer' },
+  ], result);
+  assert.deepEqual(rewards.resources, { crystals: 0, mushrooms: 36, souls: 12 });
+  assert.throws(() => calculateExpeditionRewards([{ type: 'unknown', aspect: null }], result), /No expedition resource/);
+});
+
+test('egg rewards count victories and apply motherly independently to the base', () => {
+  const party = [{ type: 'normal', aspect: 'motherly' }, { type: 'fur', aspect: 'motherly' }];
+  const stages = Array.from({ length: 9 }, () => ({ outcome: 'stage_won' as const }));
+  const defeat = { difficulty: 4, stagesReached: 10, stages: [...stages, { outcome: 'defeat' as const }] };
+  assert.deepEqual(calculateExpeditionRewards(party, defeat).eggs, { tier: 4, obtained: 5 });
+  const victory = { difficulty: 1, stagesReached: 30, stages: Array.from({ length: 30 }, () => ({ outcome: 'stage_won' as const })) };
+  assert.deepEqual(calculateExpeditionRewards(party, victory).eggs, { tier: 1, obtained: 20 });
+  const firstDefeat = { difficulty: 3, stagesReached: 1, stages: [{ outcome: 'defeat' as const }] };
+  assert.deepEqual(calculateExpeditionRewards(party, firstDefeat).eggs, { tier: 3, obtained: 0 });
+  const thirdDefeat = { difficulty: 1, stagesReached: 3, stages: [{ outcome: 'stage_won' as const }, { outcome: 'stage_won' as const }, { outcome: 'defeat' as const }] };
+  assert.equal(calculateExpeditionRewards(party, thirdDefeat).eggs.obtained, 0);
+  const fourthDefeat = { difficulty: 1, stagesReached: 4, stages: [...thirdDefeat.stages.slice(0, 2), { outcome: 'stage_won' as const }, { outcome: 'defeat' as const }] };
+  assert.equal(calculateExpeditionRewards(party, fourthDefeat).eggs.obtained, 1);
+});
+
+test('reward configuration is editable, validated and protects integer totals', (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'expedition-rewards-'));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'config.json');
+  writeFileSync(path, JSON.stringify({ resourceMultiplier: 4, stagesPerEgg: 2 }));
+  const config = readExpeditionRewardsConfig(path);
+  const result = { difficulty: 1, stagesReached: 4, stages: Array.from({ length: 4 }, () => ({ outcome: 'stage_won' as const })) };
+  assert.deepEqual(calculateExpeditionRewards([{ type: 'fur', aspect: 'motherly' }], result, config), {
+    resources: { crystals: 0, mushrooms: 0, souls: 16 }, eggs: { tier: 1, obtained: 3 },
+  });
+  for (const invalid of [null, [], {}, { resourceMultiplier: 0, stagesPerEgg: 3 }, { resourceMultiplier: 2, stagesPerEgg: 1.5 }, { resourceMultiplier: Number.MAX_SAFE_INTEGER + 1, stagesPerEgg: 3 }]) {
+    writeFileSync(path, JSON.stringify(invalid));
+    assert.throws(() => readExpeditionRewardsConfig(path), /configuration/);
+  }
+  writeFileSync(path, '{');
+  assert.throws(() => readExpeditionRewardsConfig(path), SyntaxError);
+  assert.throws(() => calculateExpeditionRewards([{ type: 'fur', aspect: null }], result, { resourceMultiplier: Number.MAX_SAFE_INTEGER, stagesPerEgg: 3 }), /supported range/);
+});
+
+test('compiled expedition service reads the same reward configuration', async () => {
+  const compiled: typeof import('../src/services/expeditions.ts') = await import(
+    new URL('../dist/services/expeditions.js', import.meta.url).href
+  );
+  assert.deepEqual(compiled.readExpeditionRewardsConfig(), readExpeditionRewardsConfig());
+});
 
 test('near-limit expedition remains bounded across 30 stages', (context) => {
   const base = { speciesId: 'slime', nameEn: 'Slime', nameEs: 'Baba', tier: 1, type: 'normal', aspect: null, imagePath: '/slime.png', maxHp: 10, atk: 100, spd: 100, aim: 0 };
@@ -858,6 +915,8 @@ function fixture(context: TestContext) {
     rmSync(directory, { recursive: true, force: true });
   });
   runMigrations(database);
+  const addEggType = database.prepare('INSERT INTO egg_types VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  for (let tier = 1; tier <= 4; tier++) addEggType.run(tier, `/eggs/${tier}.png`, tier * 10, tier * 9, tier * 8, tier * 7, tier * 6, tier * 5);
 
   const addUser = database.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 0, 0, 0, 1)');
   addUser.run(user, 'first', 'first@example.invalid', 'First');
@@ -941,9 +1000,131 @@ test('simultaneous expeditions on independent connections commit fatigue only on
   assert.ok(winner?.fatigue);
   const saved = database.prepare('SELECT id, tired_until AS tiredUntil FROM monsters WHERE user_id = ? ORDER BY id').all(user);
   assert.deepEqual(saved, winner.fatigue.map((entry) => ({ id: entry.monsterId, tiredUntil: entry.tiredUntil })));
+  assert.equal(database.prepare('SELECT mushrooms FROM users WHERE id = ?').pluck().get(user), 120);
+  assert.equal(database.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(user), 4);
 });
 
-test('completed victory applies tier-based fatigue atomically without changing other data', (context) => {
+test('victory respects egg capacity, difficulty tiers and incubation upgrades', (context) => {
+  const database = fixture(context);
+  context.mock.method(Date, 'now', () => 1000);
+  database.prepare('UPDATE player_progress SET highest_expedition_difficulty = 4, incubation_speed_level = 2 WHERE user_id = ?').run(user);
+  database.prepare('UPDATE monsters SET atk = 1000, spd = 100, tired_until = 0 WHERE id = ?').run(first);
+  const addEnemy = database.prepare(`INSERT INTO enemy_species VALUES (?, ?, 'normal', NULL, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo')`);
+  for (let tier = 1; tier <= 4; tier++) addEnemy.run(`enemy${tier}`, tier);
+  const addEgg = database.prepare('INSERT INTO eggs VALUES (?, ?, 1, 0, 0)');
+  for (let difficulty = 1; difficulty <= 4; difficulty++) {
+    database.prepare('DELETE FROM eggs WHERE user_id = ?').run(user);
+    database.prepare('UPDATE monsters SET tired_until = 0 WHERE id = ?').run(first);
+    database.prepare('UPDATE player_progress SET egg_capacity_level = ? WHERE user_id = ?').run(difficulty === 1 ? 3 : 0, user);
+    const existing = difficulty === 1 ? 0 : difficulty === 2 ? 3 : difficulty === 3 ? 4 : 2;
+    for (let index = 0; index < existing; index++) addEgg.run(`00000000-0000-4000-8000-0000000000${index + 10}`, user);
+    const result = startExpedition(database, user, [first], difficulty, () => 0);
+    if (result.outcome !== 'completed') throw new Error('Expected a completed expedition.');
+    const received = difficulty === 1 ? 10 : 4 - existing;
+    assert.deepEqual(result.rewards.eggs, { tier: difficulty, obtained: 10, received, lost: 10 - received });
+    const eggs = database.prepare('SELECT tier, created_at, ready_at FROM eggs WHERE user_id = ? AND created_at = 1000').all(user);
+    assert.deepEqual(eggs, Array.from({ length: received }, () => ({ tier: difficulty, created_at: 1000, ready_at: 1000 + difficulty * 8 * 60_000 })));
+  }
+});
+
+test('concurrent expeditions with different monsters share egg capacity safely', { timeout: 15000 }, async (context) => {
+  const database = fixture(context);
+  database.prepare('UPDATE monsters SET atk = 1000, spd = 100, tired_until = 0 WHERE user_id = ?').run(user);
+  database.prepare(`INSERT INTO enemy_species VALUES ('enemy', 1, 'normal', NULL, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo')`).run();
+  const databasePath = (database.pragma('database_list') as Array<{ name: string; file: string }>).find((entry) => entry.name === 'main')?.file;
+  assert.ok(databasePath);
+  const databaseModule = new URL('../dist/database/database.js', import.meta.url).href;
+  const serviceModule = new URL('../dist/services/expeditions.js', import.meta.url).href;
+  const source = `
+    import { openDatabase } from ${JSON.stringify(databaseModule)};
+    import { startExpedition } from ${JSON.stringify(serviceModule)};
+    const [path, user, monster] = process.argv.slice(1);
+    const database = openDatabase(path, 'test');
+    process.stdout.write('ready\\n');
+    process.stdin.once('data', () => {
+      try {
+        let held = false;
+        const result = startExpedition(database, user, [monster], 1, () => {
+          if (!held) { held = true; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+          return 0;
+        });
+        console.log(JSON.stringify(result.outcome === 'completed' ? { outcome: result.outcome, rewards: result.rewards } : result));
+      } catch (error) { console.log(JSON.stringify({ outcome: 'error', message: error.message })); }
+      finally { database.close(); }
+    });
+  `;
+  const workers = [first, second].map((id) => spawn(process.execPath, ['--input-type=module', '-e', source, databasePath, user, id], { stdio: ['pipe', 'pipe', 'pipe'] }));
+  context.after(() => { for (const worker of workers) if (worker.exitCode === null) worker.kill(); });
+  const outputs = ['', ''];
+  const ready = workers.map((worker, index) => new Promise<void>((resolve, reject) => {
+    worker.on('error', reject);
+    worker.stdout.on('data', (chunk: Buffer) => {
+      outputs[index] += chunk.toString();
+      if (outputs[index].includes('ready\n')) resolve();
+    });
+  }));
+  const finished = workers.map((worker) => new Promise<number | null>((resolve, reject) => {
+    worker.once('error', reject);
+    worker.once('close', resolve);
+  }));
+  await Promise.all(ready);
+  for (const worker of workers) worker.stdin.end('go');
+  assert.deepEqual(await Promise.all(finished), [0, 0]);
+  const results = outputs.map((output) => JSON.parse(output.trim().split('\n').at(-1)!) as { outcome: string; rewards: { eggs: { received: number; lost: number } } });
+  assert.deepEqual(results.map((result) => result.outcome), ['completed', 'completed']);
+  assert.deepEqual(results.map((result) => result.rewards.eggs.received).sort((a, b) => a - b), [0, 4]);
+  assert.equal(database.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(user), 4);
+  assert.equal(database.prepare('SELECT mushrooms FROM users WHERE id = ?').pluck().get(user), 120);
+});
+
+test('tier 1 with an aspect adds thirty seconds to fatigue', (context) => {
+  const database = fixture(context);
+  context.mock.method(Date, 'now', () => 1000);
+  database.prepare("UPDATE monster_species SET tier = 1, aspect = 'gatherer' WHERE id = 'slime'").run();
+  database.prepare('UPDATE monsters SET atk = 1000, spd = 100 WHERE id = ?').run(first);
+  database.prepare(`INSERT INTO enemy_species VALUES ('enemy', 1, 'normal', NULL, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo')`).run();
+  const result = startExpedition(database, user, [first], 1, () => 0);
+  if (result.outcome !== 'completed') throw new Error('Expected a completed expedition.');
+  assert.equal(result.fatigue[0].tiredUntil, 451000);
+  assert.equal(result.rewards.resources.mushrooms, 120);
+});
+
+test('motherly bonuses are saved before applying available egg capacity', (context) => {
+  const database = fixture(context);
+  context.mock.method(Date, 'now', () => 1000);
+  database.prepare("UPDATE monster_species SET aspect = 'motherly' WHERE id = 'slime'").run();
+  database.prepare('UPDATE player_progress SET max_party_size = 3, egg_capacity_level = 6 WHERE user_id = ?').run(user);
+  database.prepare('UPDATE monsters SET atk = 1000, spd = 100 WHERE user_id = ?').run(user);
+  database.prepare(`INSERT INTO enemy_species VALUES ('enemy', 1, 'normal', NULL, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo')`).run();
+  const result = startExpedition(database, user, [first, second], 1, () => 0);
+  if (result.outcome !== 'completed') throw new Error('Expected a completed expedition.');
+  assert.deepEqual(result.rewards.eggs, { tier: 1, obtained: 20, received: 20, lost: 0 });
+  assert.equal(database.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(user), 20);
+});
+
+for (const failure of ['resource_abort', 'resource_ignore', 'egg_abort', 'egg_ignore', 'fatigue_abort', 'fatigue_ignore', 'overflow', 'missing_catalog']) {
+  test(`expedition ${failure} rolls back resources, eggs and fatigue`, (context) => {
+    const database = fixture(context);
+    context.mock.method(Date, 'now', () => 1000);
+    database.prepare('UPDATE monsters SET atk = 1000, spd = 100 WHERE id = ?').run(first);
+    database.prepare(`INSERT INTO enemy_species VALUES ('enemy', 1, 'normal', NULL, 1, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo')`).run();
+    if (failure === 'overflow') database.prepare('UPDATE users SET mushrooms = ? WHERE id = ?').run(Number.MAX_SAFE_INTEGER, user);
+    if (failure === 'missing_catalog') database.prepare('DELETE FROM egg_types WHERE tier = 4').run();
+    if (failure.includes('_abort') || failure.includes('_ignore')) {
+      const action = failure.endsWith('_abort') ? "RAISE(ABORT, 'test failure')" : 'RAISE(IGNORE)';
+      const target = failure.startsWith('resource') ? 'UPDATE OF mushrooms ON users' : failure.startsWith('egg') ? 'INSERT ON eggs' : 'UPDATE OF tired_until ON monsters';
+      const condition = failure.startsWith('egg') ? 'WHEN (SELECT count(*) FROM eggs) >= 1' : '';
+      database.exec(`CREATE TRIGGER fail_write BEFORE ${target} ${condition} BEGIN SELECT ${action}; END`);
+    }
+    const snapshot = () => ['users', 'eggs', 'monsters'].map((table) => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+    const before = snapshot();
+    assert.throws(() => startExpedition(database, user, [first], 1, () => 0));
+    assert.deepEqual(snapshot(), before);
+    assert.equal(database.inTransaction, false);
+  });
+}
+
+test('completed victory saves rewards and aspect-based fatigue atomically', (context) => {
   const database = fixture(context);
   let now = 1000;
   context.mock.method(Date, 'now', () => now);
@@ -957,7 +1138,6 @@ test('completed victory applies tier-based fatigue atomically without changing o
     (id, difficulty, type, aspect, base_hp, base_atk, base_spd, base_aim, image_path, name_en, name_es)
     VALUES ('enemy', 1, 'normal', NULL, 10, 0, 1, 0, '/enemy.png', 'Enemy', 'Enemigo')`).run();
   const beforeMonsters = database.prepare('SELECT * FROM monsters ORDER BY id').all() as Array<Record<string, unknown>>;
-  const beforeUsers = database.prepare('SELECT * FROM users ORDER BY id').all();
   const beforeProgress = database.prepare('SELECT * FROM player_progress').all();
 
   const result = startExpedition(database, user, [second, first], 1, () => { now = 2000; return 0; });
@@ -967,17 +1147,19 @@ test('completed victory applies tier-based fatigue atomically without changing o
   assert.equal(result.stagesReached, 30);
   assert.deepEqual(result.fatigue, [
     { monsterId: second, tiredUntil: 902000 },
-    { monsterId: first, tiredUntil: 602000 },
+    { monsterId: first, tiredUntil: 902000 },
   ]);
   assert.equal(result.party[0].id, `monster:${second}`);
   assert.equal('tiredUntil' in result.party[0], false);
   const afterMonsters = database.prepare('SELECT * FROM monsters ORDER BY id').all() as Array<Record<string, unknown>>;
   assert.deepEqual(afterMonsters, beforeMonsters.map((monster) => {
-    if (monster.id === first) return { ...monster, tired_until: 602000 };
+    if (monster.id === first) return { ...monster, tired_until: 902000 };
     if (monster.id === second) return { ...monster, tired_until: 902000 };
     return monster;
   }));
-  assert.deepEqual(database.prepare('SELECT * FROM users ORDER BY id').all(), beforeUsers);
+  assert.deepEqual(result.rewards, { resources: { crystals: 0, mushrooms: 60, souls: 60 }, eggs: { tier: 1, obtained: 10, received: 4, lost: 6 } });
+  assert.deepEqual(database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(user), result.rewards.resources);
+  assert.equal(database.prepare('SELECT count(*) FROM eggs WHERE user_id = ?').pluck().get(user), 4);
   assert.deepEqual(database.prepare('SELECT * FROM player_progress').all(), beforeProgress);
   assert.equal(startExpedition(database, user, [first], 1, () => 0).outcome, 'monster_unavailable');
 });
@@ -995,8 +1177,9 @@ test('completed defeat still applies fatigue to every participant', (context) =>
   assert.equal(result.victory, false);
   assert.equal(result.fatigue.length, 2);
   assert.deepEqual(database.prepare('SELECT tired_until FROM monsters WHERE user_id = ? ORDER BY id').all(user), [
-    { tired_until: 601000 }, { tired_until: 601000 },
+    { tired_until: 901000 }, { tired_until: 901000 },
   ]);
+  assert.deepEqual(result.rewards, { resources: { crystals: 0, mushrooms: 4, souls: 0 }, eggs: { tier: 1, obtained: 0, received: 0, lost: 0 } });
 });
 
 test('unavailable teams, empty catalogs, round limits and simulation errors do not apply fatigue', (context) => {

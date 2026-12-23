@@ -1,6 +1,9 @@
 import type Database from 'better-sqlite3';
+import { readFileSync } from 'node:fs';
 import { createPartyCombatant, simulateExpedition } from '../game/expeditions.ts';
 import type { ExpeditionEnemySpecies } from '../game/expeditions.ts';
+import { getMonsterResource } from '../game/monsters.ts';
+import { grantExpeditionEggs } from './eggs.ts';
 
 
 
@@ -127,6 +130,55 @@ export function validateExpeditionTeam(
 
 
 
+type RewardsConfig = {
+  resourceMultiplier: number;
+  stagesPerEgg: number;
+};
+
+export function readExpeditionRewardsConfig(path: string | URL = new URL('../../expedition-rewards-config.json', import.meta.url)): RewardsConfig {
+  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Expedition rewards configuration must be an object.');
+  }
+
+  const config = value as Record<string, unknown>;
+  for (const name of ['resourceMultiplier', 'stagesPerEgg'] as const) {
+    const number = config[name];
+    if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0) {
+      throw new Error(`Expedition rewards configuration ${name} must be a positive safe integer.`);
+    }
+  }
+  return config as RewardsConfig;
+}
+
+export function calculateExpeditionRewards(
+  party: Array<{ type: string; aspect: string | null }>,
+  result: { difficulty: number; stagesReached: number; stages: ReadonlyArray<{ outcome: 'stage_won' | 'defeat' }> },
+  config: RewardsConfig = readExpeditionRewardsConfig(),
+) {
+  const resources = { crystals: 0, mushrooms: 0, souls: 0 };
+  const baseResource = config.resourceMultiplier * result.stagesReached * result.difficulty;
+  if (!Number.isSafeInteger(baseResource)) throw new Error('Expedition resource reward exceeds the supported range.');
+
+  const stagesWon = result.stages.filter((stage) => stage.outcome === 'stage_won').length;
+  const baseEggs = Math.floor(stagesWon / config.stagesPerEgg);
+  let eggs = baseEggs;
+
+  for (const monster of party) {
+    const resource = getMonsterResource(monster.type);
+    if (!resource) throw new Error(`No expedition resource for monster type: ${monster.type}.`);
+
+    const contribution = baseResource * (monster.aspect === 'gatherer' ? 2 : 1);
+    const total = resources[resource] + contribution;
+    if (!Number.isSafeInteger(total)) throw new Error('Expedition resource reward exceeds the supported range.');
+    resources[resource] = total;
+
+    if (monster.aspect === 'motherly') eggs += Math.floor(baseEggs / 2);
+  }
+
+  return { resources, eggs: { tier: result.difficulty, obtained: eggs } };
+}
+
 export function startExpedition( database: Database.Database, userId: string, monsterIds: unknown,  difficulty: unknown, random = Math.random,) {
   
   return database.transaction(() => {
@@ -144,18 +196,36 @@ export function startExpedition( database: Database.Database, userId: string, mo
     if (result.outcome === 'round_limit') return result;
 
     const completedAt = Date.now();
+    const calculated = calculateExpeditionRewards(team.party, result);
+    const current = database.prepare('SELECT crystals, mushrooms, souls FROM users WHERE id = ?').get(userId) as typeof calculated.resources | undefined;
+    if (!current) throw new Error('Player account is missing.');
+    for (const resource of ['crystals', 'mushrooms', 'souls'] as const) {
+      if (!Number.isSafeInteger(current[resource] + calculated.resources[resource])) {
+        throw new Error('Player resources exceed the supported range.');
+      }
+    }
+    const updatedResources = database.prepare('UPDATE users SET crystals = ?, mushrooms = ?, souls = ? WHERE id = ?')
+      .run(current.crystals + calculated.resources.crystals, current.mushrooms + calculated.resources.mushrooms, current.souls + calculated.resources.souls, userId);
+    if (updatedResources.changes !== 1) throw new Error('Player resource update failed.');
+
+    const received = grantExpeditionEggs(database, userId, calculated.eggs.tier, calculated.eggs.obtained, completedAt);
+    const rewards = {
+      resources: calculated.resources,
+      eggs: { ...calculated.eggs, received, lost: calculated.eggs.obtained - received },
+    };
     const update = database.prepare(`
       UPDATE monsters SET tired_until = ?
       WHERE id = ? AND user_id = ? AND tired_until <= ?
     `);
     const fatigue = team.party.map((monster) => {
-      const tiredUntil = completedAt + 5 * 60 * 1000 * monster.tier;
+      const multiplier = monster.aspect === null ? 1 : 1.5;
+      const tiredUntil = completedAt + 5 * 60 * 1000 * monster.tier * multiplier;
       if (!Number.isSafeInteger(tiredUntil)) throw new Error('Fatigue deadline exceeds the supported range.');
       const updated = update.run(tiredUntil, monster.id, userId, completedAt);
       if (updated.changes !== 1) throw new Error('Unable to update expedition fatigue.');
       return { monsterId: monster.id, tiredUntil };
     });
 
-    return { ...result, fatigue };
+    return { ...result, fatigue, rewards };
   }).immediate();
 }
